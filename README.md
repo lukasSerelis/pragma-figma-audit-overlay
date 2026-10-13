@@ -52,8 +52,9 @@ The skill uses Pragma tools for the migration decisions and Figma MCP for canvas
 writes. It preserves the source frame, inventories linked replacements, and adds
 one toggleable annotation layer only for visible front-layer elements.
 
-Each inventory includes a `Pragma docs` section with the canonical Pragma block
-URI and a short usage note for every mapped component or pattern.
+Every overlay label carries a stable ID (for example `F02`) that matches its
+inventory entry and links to it. Inventory specimens show the source's real
+content and states, and open design decisions are flagged rather than hidden.
 
 Before it writes, the skill checks Pragma access, Figma MCP read/write workflow
 availability, source-frame access, and the required linked libraries.
