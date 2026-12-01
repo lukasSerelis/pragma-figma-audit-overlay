@@ -225,6 +225,9 @@ function groupActions(g) {
     out.push(`<button data-act="classify" data-key="${esc(g.componentKey)}" data-family="${esc(g.family)}" data-kind="pragma">It's Pragma</button>`);
     out.push(`<button data-act="classify" data-key="${esc(g.componentKey)}" data-family="${esc(g.family)}" data-kind="legacy">It's legacy</button>`);
   }
+  if ((g.library === 'learned-pragma' || g.library === 'learned-legacy') && g.componentKey) {
+    out.push(`<button data-act="unclassify" data-key="${esc(g.componentKey)}" data-family="${esc(g.family)}" title="Remove manual file-level classification">Unmark</button>`);
+  }
   return out.join('');
 }
 
@@ -251,7 +254,7 @@ function renderGroups() {
     const c = g.contribution;
     const detail = c ? `<div class="muted">${esc(c.reason || '')}${c.note ? ' — ' + esc(c.note) : ''}${c.next ? '<br>Next: ' + esc(c.next) : ''}</div>` : '';
     const variants = Object.keys(g.variants || {}).length > 1 ? `<div class="muted">${Object.keys(g.variants).length} variants in use</div>` : '';
-    const extra = [g.kind === 'text' ? 'Text style' : null, g.block ? esc(g.block) : null, g.nested ? `${g.nested} nested` : null, g.migrated ? `${g.migrated} migrated` : null].filter(Boolean).join(' · ');
+    const extra = [g.kind === 'text' ? 'Text style' : null, g.library === 'learned-pragma' ? 'Taught as Pragma in this file' : g.library === 'learned-legacy' ? 'Taught as legacy in this file' : null, g.block ? esc(g.block) : null, g.nested ? `${g.nested} nested` : null, g.migrated ? `${g.migrated} migrated` : null].filter(Boolean).join(' · ');
     const suggestion = g.suggestion && !g.mappingId ? `<div>Pragma has <b>${esc(g.suggestion.name)}</b> <span class="muted">(${esc(g.suggestion.library)}, same name, unverified)</span></div>` : '';
     return `<div class="group${state.spotlight === g.family ? ' is-spotlit' : ''}">
       <div class="title"><span class="dot" style="background:${color(g.bucket)}"></span><b title="${esc(g.family)}">${esc(g.family)} ×${g.count}</b><span class="pill" style="background:${color(g.bucket)}">${esc(g.label)}</span></div>
@@ -373,6 +376,7 @@ document.addEventListener('click', (event) => {
   if (act === 'revert') send({ type: 'revert-ids', ids: JSON.parse(el.dataset.ids) });
   if (act === 'status') send({ type: 'set-status', mappingId: el.dataset.id, status: el.dataset.status });
   if (act === 'classify') send({ type: 'classify-library', key: el.dataset.key, family: el.dataset.family, kind: el.dataset.kind });
+  if (act === 'unclassify') send({ type: 'unclassify-library', key: el.dataset.key, family: el.dataset.family });
   if (act === 'suggest') send({ type: 'map-suggestion', key: el.dataset.key, family: el.dataset.family, componentType: el.dataset.type, target: JSON.parse(el.dataset.target) });
   if (act === 'contribute') {
     const actions = el.closest('.actions');

@@ -166,17 +166,48 @@ var PragmaMigrate = (function () {
     return order.map(function (id) { return byId[id]; });
   }
 
-  // Overlay entries replace base entries with the same id.
+  // Overlay entries replace base entries with the same id, except a file-level
+  // `learned-pragma` override can never overwrite a bundled legacy/contribution
+  // component (in base.components or base.mappings sources), and self-referencing
+  // mappings (source.key === target.key) are dropped.
   function mergeMapping(base, overlay) {
     if (!overlay) return base;
+    var baseLibs = base.libraries || {};
+    var baseComps = base.components || {};
+    var protectedKeys = {};
+    Object.keys(baseComps).forEach(function (key) {
+      var info = baseComps[key];
+      var kind = info && baseLibs[info.library] ? baseLibs[info.library].kind : null;
+      if (kind === 'legacy' || kind === 'contribution') protectedKeys[key] = true;
+    });
+    (base.mappings || []).forEach(function (entry) {
+      var src = entry && entry.source;
+      if (!src) return;
+      var kind = baseLibs[src.library] ? baseLibs[src.library].kind : null;
+      if (kind === 'legacy' || kind === 'contribution') {
+        [src.key].concat(src.aliases || []).forEach(function (k) { if (k) protectedKeys[k] = true; });
+      }
+    });
+    var safeOverlayComps = {};
+    Object.keys(overlay.components || {}).forEach(function (key) {
+      var ov = overlay.components[key];
+      if (ov && ov.library === 'learned-pragma' && protectedKeys[key]) return;
+      safeOverlayComps[key] = ov;
+    });
+    var safeOverlayMappings = (overlay.mappings || []).filter(function (entry) {
+      var srcKey = entry && entry.source && entry.source.key;
+      var targets = (entry && entry.targets) || [];
+      if (srcKey && targets.length && targets.every(function (t) { return t && t.key === srcKey; })) return false;
+      return true;
+    });
     var baseTypography = base.typography || {};
     var overlayTypography = overlay.typography || {};
     return {
       version: base.version,
-      libraries: Object.assign({}, base.libraries, overlay.libraries),
+      libraries: Object.assign({}, baseLibs, overlay.libraries),
       nameRules: overlay.nameRules || base.nameRules,
-      components: Object.assign({}, base.components, overlay.components),
-      mappings: mergeById(base.mappings, overlay.mappings),
+      components: Object.assign({}, baseComps, safeOverlayComps),
+      mappings: mergeById(base.mappings, safeOverlayMappings),
       typography: {
         collection: overlayTypography.collection || baseTypography.collection,
         styles: mergeById(baseTypography.styles, overlayTypography.styles),

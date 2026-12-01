@@ -291,12 +291,18 @@ async function learnPair(sourceId, targetId) {
   var source = await engine.mainOf(nodes[0]);
   var target = await engine.mainOf(nodes[1]);
   if (!source || !target) throw new Error('Both layers must be component instances.');
+  if (source.key === target.key) {
+    throw new Error('Both layers are the same component ("' + source.name + '"). Select one legacy instance and one Pragma instance.');
+  }
   var sourceItem = await engine.classify(nodes[0]);
   var targetItem = await engine.classify(nodes[1]);
   var existing = engine.index.byKey[source.key] || null;
   var extra = { libraries: {}, components: {} };
   var sourceLibrary = sourceItem.library;
   var targetLibrary = targetItem.library;
+  if (targetLibrary && engine.index.libraryKind(targetLibrary) === 'legacy') {
+    throw new Error('"' + target.name + '" is a known legacy component (' + targetLibrary + '). Flip the pair or pick a Pragma component as target.');
+  }
   if (!sourceLibrary) {
     sourceLibrary = 'learned-legacy';
     extra.libraries[sourceLibrary] = { name: 'Taught in Figma (verify library)', kind: 'legacy' };
@@ -360,12 +366,32 @@ async function applyModeToPragmaFrames(roots, mode) {
 }
 
 function classifyUnknown(key, family, kind) {
+  var bundledIndex = PragmaMigrate.indexMapping(BUNDLED_MAPPING);
+  var bundled = bundledIndex.catalog[key];
+  var bundledKind = bundled ? bundledIndex.libraryKind(bundled.library) : null;
+  if (kind === 'pragma' && (bundledKind === 'legacy' || bundledKind === 'contribution')) {
+    throw new Error('"' + family + '" is a known ' + bundledKind + ' component (' + bundled.library + ') and cannot be marked as Pragma.');
+  }
   var overlay = readOverlay();
   var libraryId = kind === 'pragma' ? 'learned-pragma' : 'learned-legacy';
   overlay.libraries = overlay.libraries || {};
   overlay.libraries[libraryId] = { name: kind === 'pragma' ? 'Taught in Figma (verify Pragma library)' : 'Taught in Figma (verify library)', kind: kind };
   overlay.components = overlay.components || {};
   overlay.components[key] = { library: libraryId, name: family, type: 'component' };
+  writeOverlay(overlay);
+}
+
+function unclassifyUnknown(key) {
+  var overlay = readOverlay();
+  if (overlay.components && overlay.components[key]) {
+    delete overlay.components[key];
+  }
+  overlay.mappings = (overlay.mappings || []).filter(function (m) {
+    var srcKey = m && m.source && m.source.key;
+    var targets = (m && m.targets) || [];
+    if (srcKey === key && targets.every(function (t) { return t && t.key === key; })) return false;
+    return true;
+  });
   writeOverlay(overlay);
 }
 
@@ -475,6 +501,10 @@ async function handle(message) {
     case 'classify-library':
       classifyUnknown(message.key, message.family, message.kind);
       notify(message.family + ' recorded as ' + message.kind);
+      break;
+    case 'unclassify-library':
+      unclassifyUnknown(message.key);
+      notify(message.family + ' file override removed');
       break;
     case 'map-suggestion':
       mapSuggestion(message);

@@ -183,3 +183,51 @@ test('multi-frame scan ranks frames by distinct-kind readiness and scan-frame sc
   assert.equal(plugin.last('scan-result').result.totals.all, 2);
 });
 
+test('learnPair rejects self-mapping and legacy targets so Vanilla components cannot become Pragma', async () => {
+  const b1 = fx.makeInstance(fx.vanillaButton);
+  const b2 = fx.makeInstance(fx.vanillaButton);
+  const rule = fx.makeInstance(fx.vanillaRule);
+  const screen = fx.frame('Screen', [b1, b2, rule]);
+  const plugin = host({ command: 'open', children: [screen] });
+  await settle();
+
+  await plugin.send({ type: 'learn', sourceId: b1.id, targetId: b2.id });
+  assert.match(plugin.notices[plugin.notices.length - 1], /same component/i);
+
+  await plugin.send({ type: 'learn', sourceId: b1.id, targetId: rule.id });
+  assert.match(plugin.notices[plugin.notices.length - 1], /known legacy component/i);
+
+  const ruleGroup = plugin.last('scan-result').result.groups.find((g) => g.family === 'Rule');
+  assert.notEqual(ruleGroup.status, 'pragma', 'Vanilla Rule must never be reclassified as Pragma');
+});
+
+test('mergeMapping blocks learned-pragma overrides over bundled legacy keys and unclassify removes manual overrides', async () => {
+  const wizardDef = fx.makeComponent({ name: 'Wizard step', key: 'wizard-step-key', remote: true });
+  const wizard = fx.makeInstance(wizardDef);
+  const rule = fx.makeInstance(fx.vanillaRule);
+  const screen = fx.frame('Screen', [wizard, rule]);
+  const plugin = host({ command: 'open', children: [screen] });
+  await settle();
+
+  // Simulate a poisoned file overlay where both Vanilla Rule and unknown Wizard step were marked learned-pragma
+  plugin.figma.root.setSharedPluginData('pragma_migrate', 'mapping', JSON.stringify({
+    libraries: { 'learned-pragma': { name: 'Taught in Figma', kind: 'pragma' } },
+    components: {
+      [fx.vanillaRule.key]: { library: 'learned-pragma', name: 'Rule', type: 'component' },
+      'wizard-step-key': { library: 'learned-pragma', name: 'Wizard step', type: 'component' },
+    },
+    mappings: [],
+  }));
+
+  await plugin.send({ type: 'scan', scope: 'page' });
+  const afterPoison = plugin.last('scan-result').result.groups;
+  assert.notEqual(afterPoison.find((g) => g.family === 'Rule').status, 'pragma', 'bundled legacy Rule stays non-Pragma');
+  assert.equal(afterPoison.find((g) => g.family === 'Wizard step').status, 'pragma', 'unknown Wizard step honors file override until unmarked');
+
+  // Unmarking Wizard step restores it to unknown without wiping other overrides
+  await plugin.send({ type: 'unclassify-library', key: 'wizard-step-key', family: 'Wizard step' });
+  const afterUnmark = plugin.last('scan-result').result.groups;
+  assert.equal(afterUnmark.find((g) => g.family === 'Wizard step').status, 'unknown');
+});
+
+
