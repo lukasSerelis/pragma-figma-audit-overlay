@@ -32,6 +32,12 @@
       "tier": "global",
       "libraryKey": "lk-2818006c4a330c631993c60f6061434227e94f87b4f005a347a4a13ba9ff1230f66bc8b984d65ccc248b398b903ac0355fd9872a4bc8f52dab72871518db57d5"
     },
+    "pragma-apps": {
+      "name": "?? [WIP] - Pragma - Apps UI blocks library",
+      "kind": "pragma",
+      "tier": "apps",
+      "libraryKey": "lk-7947ef229bb4e288826fc08c891831ff7073ac859f65566282da373b321087009eb8ec4e9abf0ce74a384e0c8fbf4c796f25990f2bb18790a88528a7b023ed1a"
+    },
     "pragma-assets": {
       "name": "🚧 [WIP] - Pragma - Assets library",
       "kind": "pragma",
@@ -113,6 +119,96 @@
     }
   ],
   "components": {
+    "d46adf6404a0a37866f3a845d39e07dc34061ee0": {
+      "library": "pragma-apps",
+      "name": "Grid layout-Apps",
+      "type": "set"
+    },
+    "4bd5d3ce2505764fdec4215f6671f1bb1e439d2c": {
+      "library": "pragma-apps",
+      "name": "Side navigation",
+      "type": "set"
+    },
+    "53d1ad8daeacae9022236b560b0dcef99fdccffd": {
+      "library": "pragma-apps",
+      "name": "Side navigation primary",
+      "type": "set"
+    },
+    "ea29cca61da410f3b7a52373e66cf6df497273d5": {
+      "library": "pragma-apps",
+      "name": "Side navigation secondary",
+      "type": "set"
+    },
+    "b37d6f4702132f6a97ba9af8a1ce2e36619e0c03": {
+      "library": "pragma-apps",
+      "name": "Logo",
+      "type": "set"
+    },
+    "e3217fb5c4f3390cf799e4511543a3c63bfc4511": {
+      "library": "pragma-apps",
+      "name": "Primary header",
+      "type": "set"
+    },
+    "578082ff4ff5d0abf8b53bbdeb26bbd53b1477a2": {
+      "library": "pragma-apps",
+      "name": "Secondary header",
+      "type": "component"
+    },
+    "9136b387925831fac0aebbfd588617121df3243f": {
+      "library": "pragma-apps",
+      "name": "Context switcher",
+      "type": "component"
+    },
+    "b5c047e56b411292bbf70f2f7a28b9c4ee01cc28": {
+      "library": "pragma-apps",
+      "name": "Contextual menu item",
+      "type": "set"
+    },
+    "79ded91a704e177fb209fbf401303a8caba7a9af": {
+      "library": "pragma-apps",
+      "name": "Divider",
+      "type": "set"
+    },
+    "2c505bca7fbb09b24de773fe67d8337c052914c6": {
+      "library": "pragma-apps",
+      "name": "Group heading",
+      "type": "set"
+    },
+    "b3b3034d56be766fe6a272d6beea9efb1aeb0059": {
+      "library": "pragma-apps",
+      "name": "Trailing element",
+      "type": "set"
+    },
+    "48874d31a7dde2734cf79e82c50b7e11a1f9a0c1": {
+      "library": "pragma-apps",
+      "name": "Item",
+      "type": "set"
+    },
+    "5e413dd74341faf5c88283a718e56107cb82edf7": {
+      "library": "pragma-apps",
+      "name": "Item group",
+      "type": "set"
+    },
+    "979ec1f9530b2f7e15359df91d2ffcc60def38ec": {
+      "library": "pragma-apps",
+      "name": "Footer",
+      "type": "set"
+    },
+    "31f6cb27ad6b358d995aab1cbd2ab18748af7918": {
+      "library": "pragma-apps",
+      "name": "Side panel",
+      "type": "set"
+    },
+    "e57cb08622ee8def35748c33bb1dd2870aecd973": {
+      "library": "pragma-apps",
+      "name": "Header",
+      "type": "set"
+    },
+    "7be2c30043ba9540f0b0db666b233b9137934fab": {
+      "library": "pragma-apps",
+      "name": "Footer",
+      "type": "set"
+    },
     "afbc323678148bd3d755640de5860e76d5510ed4": {
       "library": "anbox-pragma",
       "name": "Chevron-toggle",
