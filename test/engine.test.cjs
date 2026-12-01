@@ -297,3 +297,233 @@ test('name rules map same-name Vanilla icons (ready) and logos (review) to Pragm
   await e.revert(instance);
   assert.equal(instance._main, fx.vanillaUnitsIcon);
 });
+
+test('context-aware Side navigation swap preserves app logo, primary items, icons, active state, footer, badges, and height', async () => {
+  const makeSlot = (name, children = []) => {
+    const slot = {
+      type: 'SLOT', id: `slot-${Math.random()}`, name, visible: true, children: [],
+      appendChild(child) { slot.children.push(child); child.parent = slot; },
+    };
+    children.forEach((c) => {
+      c.remove = () => { slot.children = slot.children.filter((x) => x !== c); };
+      slot.appendChild(c);
+    });
+    return slot;
+  };
+  const makeMockInst = ({ name, key, variant = name, props = {}, children = [], width = 240, height = 32, remote = true }) => {
+    const main = { id: `m-${key}-${Math.random()}`, key, name: variant, remote, type: 'COMPONENT', parent: null };
+    const inst = {
+      type: 'INSTANCE', id: `i-${Math.random()}`, name, visible: true, width, height,
+      layoutSizingVertical: 'FIXED',
+      _main: main,
+      componentProperties: Object.fromEntries(Object.entries(props).map(([k, v]) => [k, typeof v === 'object' ? v : { type: typeof v === 'boolean' ? 'BOOLEAN' : 'TEXT', value: v }])),
+      variantProperties: {},
+      children: [],
+      _data: {},
+      async getMainComponentAsync() { return inst._main; },
+      getSharedPluginData(ns, k) { return inst._data[`${ns}:${k}`] || ''; },
+      setSharedPluginData(ns, k, v) { inst._data[`${ns}:${k}`] = v; },
+      setProperties(update) {
+        for (const [k, v] of Object.entries(update)) {
+          if (inst.componentProperties[k]) inst.componentProperties[k].value = v;
+        }
+      },
+      resize(w, h) { inst.width = w; inst.height = h; },
+      remove() {
+        if (inst.parent && inst.parent.children) {
+          inst.parent.children = inst.parent.children.filter((c) => c !== inst);
+        }
+      },
+    };
+    children.forEach((c) => { inst.children.push(c); c.parent = inst; });
+    return inst;
+  };
+  const txt = (name, characters) => ({ type: 'TEXT', id: `t-${Math.random()}`, name, characters, visible: true, fontName: { family: 'Ubuntu', style: 'Regular' } });
+  const box = (name, children = []) => {
+    const f = { type: 'FRAME', id: `f-${Math.random()}`, name, visible: true, children: [] };
+    children.forEach((c) => { f.children.push(c); c.parent = f; });
+    return f;
+  };
+
+  // Build Pragma Apps Side navigation target components (matching real Figma structure)
+  const pragmaItemVariants = ['Default', 'Active'].map((st) => {
+    const comp = {
+      type: 'COMPONENT', id: `p-item-${st}`, key: `p-item-${st}`, name: `Level=Primary, State=${st}`,
+      variantProperties: { Level: 'Primary', State: st },
+      createInstance() {
+        const badgeInst = makeMockInst({ name: 'Badge', key: '188511f742bb7c7d0aa23e75883f381e8f9d3e47', props: { 'Text#2355:11': '2.5B' } });
+        const trailInst = makeMockInst({ name: 'Trailing element', key: 'b3b3034d56be766fe6a272d6beea9efb1aeb0059', props: { Type: { type: 'VARIANT', value: 'Icon' } }, children: [badgeInst] });
+        return makeMockInst({
+          name: 'Item', key: '48874d31a7dde2734cf79e82c50b7e11a1f9a0c1', variant: comp.name,
+          props: {
+            'Label#4066:0': 'Text',
+            'Show leading icon#8335:4': true,
+            'Show trailing element#8335:8': false,
+            'Leading icon#8336:36': { type: 'INSTANCE_SWAP', value: 'default-file' },
+          },
+          children: [trailInst],
+        });
+      },
+    };
+    return comp;
+  });
+  const pragmaItemSet = { type: 'COMPONENT_SET', key: '48874d31a7dde2734cf79e82c50b7e11a1f9a0c1', name: 'Item', defaultVariant: pragmaItemVariants[0], children: pragmaItemVariants };
+  pragmaItemVariants.forEach((v) => { v.parent = pragmaItemSet; });
+
+  const pragmaGroupComp = {
+    type: 'COMPONENT', id: 'p-group', key: 'p-group', name: 'Level=Primary',
+    variantProperties: { Level: 'Primary' },
+    createInstance() {
+      const placeholderItem = makeMockInst({ name: 'Item', key: 'placeholder' });
+      const slot = makeSlot('Primary item repeater slot', [placeholderItem]);
+      const headingInst = makeMockInst({ name: 'Group heading', key: '2c505bca7fbb09b24de773fe67d8337c052914c6', props: { 'Heading#8524:6': 'Heading' } });
+      return makeMockInst({
+        name: 'Item group', key: '5e413dd74341faf5c88283a718e56107cb82edf7', variant: 'Level=Primary',
+        props: { 'Show divider#8336:25': true, 'Show group heading#8336:26': true },
+        children: [headingInst, slot],
+      });
+    },
+  };
+  const pragmaGroupSet = { type: 'COMPONENT_SET', key: '5e413dd74341faf5c88283a718e56107cb82edf7', name: 'Item group', defaultVariant: pragmaGroupComp, children: [pragmaGroupComp] };
+  pragmaGroupComp.parent = pragmaGroupSet;
+
+  const pragmaNavExpanded = {
+    type: 'COMPONENT', id: 'p-nav-exp', key: 'p-nav-exp', name: 'State=Expanded',
+    variantProperties: { State: 'Expanded' },
+  };
+  const pragmaNavSet = { type: 'COMPONENT_SET', key: '4bd5d3ce2505764fdec4215f6671f1bb1e439d2c', name: 'Side navigation', defaultVariant: pragmaNavExpanded, children: [pragmaNavExpanded] };
+  pragmaNavExpanded.parent = pragmaNavSet;
+
+  // Source Juju Side navigation (240x1534, Primary only, Juju logo, 3 primary items, 3 footer items)
+  const makeSrcNavItem = (label, iconName, iconKey, { active = false, chevron = false, badge = '' } = {}) => {
+    const iconLeaf = makeMockInst({ name: iconName, key: iconKey });
+    const iconWrap = box('Icon Wrapper', [iconLeaf]);
+    const kids = [box('Icon & text wrapper', [iconWrap, txt('Text', label)])];
+    if (chevron) kids.push(box('Item end wrapper', [makeMockInst({ name: '.Rotating chevron', key: 'chev' })]));
+    if (badge) kids.push(box('Item end wrapper', [makeMockInst({ name: 'Badge', key: 'b1', children: [txt('Text', badge)] })]));
+    const it = makeMockInst({ name: 'Side navigation item', key: 'src-item', variant: active ? 'State=Active' : 'State=Default', children: kids });
+    it.variantProperties = { State: active ? 'Active' : 'Default' };
+    return it;
+  };
+  const srcNav = makeMockInst({
+    name: 'Side navigation', key: '4db75356ad05b269f0980eeeb3d7a4e1e50c323d', remote: false, width: 240, height: 1534,
+    children: [
+      makeMockInst({
+        name: 'Side navigation header', key: 'src-hdr',
+        children: [makeMockInst({ name: 'Canonical Juju logo', key: 'src-logo' })],
+      }),
+      makeMockInst({
+        name: 'Primary navigation content', key: 'src-content',
+        children: [makeMockInst({
+          name: 'Side navigation group', key: 'src-grp',
+          children: [
+            makeSrcNavItem('Models', 'models', 'c77d4dc8fad3d505dbfef1123966c9d59fc7d61f', { active: true }),
+            makeSrcNavItem('Controllers', 'controllers', 'd3a35f81f8310cd3d31c3d517097f66cf8ed8123'),
+            makeSrcNavItem('Identity & Access', 'security', 'abee256ec611f1ab02ceec068db8c13932e11f41', { chevron: true }),
+          ],
+        })],
+      }),
+      makeMockInst({
+        name: 'Footer wrapper', key: 'src-ftr',
+        children: [
+          makeSrcNavItem('$username', 'user-profile', 'eaaf80dfab3fe9add43aff1ea98326f40659f174'),
+          makeSrcNavItem('Notifications', 'notifications', 'c09ba6f62e0d62bb1f97c43e0e05925f00387b3b', { badge: '1' }),
+          makeSrcNavItem('Log out', 'log-out', 'f1c2cec5ca3c4aa6bbc585b6c5b1b697d8a41a07'),
+        ],
+      }),
+    ],
+  });
+  const origMain = srcNav._main;
+  const origChildren = srcNav.children.slice();
+  srcNav.swapComponent = (comp) => {
+    srcNav._main = comp;
+    if (comp === pragmaNavExpanded) {
+      srcNav.width = 480;
+      srcNav.height = 820;
+      const logoInst = makeMockInst({ name: 'Logo', key: 'b37d6f4702132f6a97ba9af8a1ce2e36619e0c03', props: { 'Service name#8356:13': 'Canonical' } });
+      const primarySlot = makeSlot('Primary navigation content slot', [makeMockInst({ name: 'Context switcher', key: 'ctx' }), makeMockInst({ name: 'Item group', key: 'ph1' })]);
+      const footerSlot = makeSlot('Item repeater slot', [makeMockInst({ name: 'Item', key: 'phf1' })]);
+      const footerInst = makeMockInst({ name: 'Footer', key: '979ec1f9530b2f7e15359df91d2ffcc60def38ec', children: [footerSlot] });
+      const primaryPanel = makeMockInst({ name: 'Side navigation primary', key: '53d1ad8daeacae9022236b560b0dcef99fdccffd', width: 240, height: 820, children: [logoInst, primarySlot, footerInst] });
+      srcNav.componentProperties = {
+        'Show secondary navigation#8356:30': { type: 'BOOLEAN', value: true },
+        State: { type: 'VARIANT', value: 'Expanded' },
+      };
+      srcNav.children = [primaryPanel];
+      primaryPanel.parent = srcNav;
+    } else {
+      srcNav.width = 240;
+      srcNav.height = 1534;
+      srcNav.children = origChildren;
+    }
+  };
+
+  const iconComponents = {
+    'c77d4dc8fad3d505dbfef1123966c9d59fc7d61f': { id: 'icon-models', name: 'models' },
+    'd3a35f81f8310cd3d31c3d517097f66cf8ed8123': { id: 'icon-controllers', name: 'controllers' },
+    'abee256ec611f1ab02ceec068db8c13932e11f41': { id: 'icon-security', name: 'security' },
+    'eaaf80dfab3fe9add43aff1ea98326f40659f174': { id: 'icon-user-profile', name: 'user-profile' },
+    'c706dbb010000000000000000000000000000000': { id: 'icon-notifications', name: 'notifications' },
+    'f1c2cec5ca3c4aa6bbc585b6c5b1b697d8a41a07': { id: 'icon-log-out', name: 'log-out' },
+  };
+  const customFigma = Object.assign({}, fx.figma, {
+    async importComponentSetByKeyAsync(k) {
+      if (k === pragmaNavSet.key) return pragmaNavSet;
+      if (k === pragmaGroupSet.key) return pragmaGroupSet;
+      if (k === pragmaItemSet.key) return pragmaItemSet;
+      throw new Error('Unexpected set ' + k);
+    },
+    async importComponentByKeyAsync(k) {
+      if (iconComponents[k]) return iconComponents[k];
+      throw new Error('Local or missing ' + k);
+    },
+    async getNodeByIdAsync(id) {
+      return id === origMain.id ? origMain : null;
+    },
+  });
+  const customMapping = PragmaMigrate.mergeMapping(mapping, {
+    libraries: { 'learned-legacy': { name: 'Taught', kind: 'legacy' } },
+    components: {
+      'c706dbb010000000000000000000000000000000': { library: 'pragma-assets', name: 'notifications', type: 'component' },
+    },
+    mappings: [{
+      id: 'side-navigation',
+      source: { key: '4db75356ad05b269f0980eeeb3d7a4e1e50c323d', type: 'component', name: 'Side navigation', library: 'learned-legacy' },
+      status: 'review',
+      targets: [{ key: pragmaNavSet.key, type: 'set', name: 'Side navigation', library: 'pragma-apps' }],
+    }],
+  });
+
+  const e = PragmaMigrate.createEngine({ figma: customFigma, mapping: customMapping });
+  const res = await e.swap(srcNav);
+  assert.equal(res.carried.serviceName, 'Juju');
+  assert.equal(res.carried.secondaryShown, false);
+  assert.equal(res.carried.primaryItems, 3);
+  assert.equal(res.carried.footerItems, 3);
+  assert.equal(srcNav.componentProperties['Show secondary navigation#8356:30'].value, false);
+  assert.equal(srcNav.height, 1534);
+  assert.equal(srcNav.children[0].layoutSizingVertical, 'FILL');
+
+  const primarySlot = srcNav.children[0].children[1];
+  assert.equal(primarySlot.children.length, 1, 'no fake context switcher, single item group');
+  const groupInst = primarySlot.children[0];
+  assert.equal(groupInst.componentProperties['Show group heading#8336:26'].value, false);
+  const items = groupInst.children[1].children;
+  assert.deepEqual(items.map((i) => i.componentProperties['Label#4066:0'].value), ['Models', 'Controllers', 'Identity & Access']);
+  assert.equal(items[0]._main.name, 'Level=Primary, State=Active');
+  assert.equal(items[0].componentProperties['Leading icon#8336:36'].value, 'icon-models');
+  assert.equal(items[2].componentProperties['Show trailing element#8335:8'].value, true);
+
+  const footerItems = srcNav.children[0].children[2].children[0].children;
+  assert.deepEqual(footerItems.map((i) => i.componentProperties['Label#4066:0'].value), ['$username', 'Notifications', 'Log out']);
+  assert.equal(footerItems[1].componentProperties['Show trailing element#8335:8'].value, true);
+  assert.equal(footerItems[1].children[0].componentProperties.Type.value, 'Badge');
+  assert.equal(footerItems[1].children[0].children[0].componentProperties['Text#2355:11'].value, '1');
+
+  // Revert restores local unpublished Side navigation via sourceId fallback
+  const rev = await e.revert(srcNav);
+  assert.ok(rev.restored);
+  assert.equal(srcNav._main, origMain);
+  assert.equal(srcNav.height, 1534);
+});
+

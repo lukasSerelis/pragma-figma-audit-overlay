@@ -765,6 +765,478 @@ var PragmaMigrate = (function () {
       return { props: Object.keys(update), texts: changed };
     }
 
+    // ------------------------------------------- context-aware SideNavigation
+
+    var PRAGMA_SIDENAV_KEY = '4bd5d3ce2505764fdec4215f6671f1bb1e439d2c';
+    var PRAGMA_SIDENAV_PRIMARY_KEY = '53d1ad8daeacae9022236b560b0dcef99fdccffd';
+    var PRAGMA_SIDENAV_GROUP_KEY = '5e413dd74341faf5c88283a718e56107cb82edf7';
+    var PRAGMA_SIDENAV_ITEM_KEY = '48874d31a7dde2734cf79e82c50b7e11a1f9a0c1';
+    var PRAGMA_SIDENAV_CONTEXT_KEY = '9136b387925831fac0aebbfd588617121df3243f';
+
+    function setPropByNorm(inst, wantedName, value) {
+      if (!inst || !inst.setProperties) return false;
+      var defs = inst.componentProperties || {};
+      var wanted = norm(wantedName);
+      var keys = Object.keys(defs);
+      for (var i = 0; i < keys.length; i++) {
+        if (norm(keys[i]) === wanted) {
+          var update = {};
+          update[keys[i]] = value;
+          try { inst.setProperties(update); return true; } catch (e) { return false; }
+        }
+      }
+      return false;
+    }
+
+    function findDescendants(root, pred) {
+      var out = [];
+      var stack = (root && root.children ? root.children.slice().reverse() : []);
+      while (stack.length) {
+        var n = stack.pop();
+        if (!n || n.visible === false) continue;
+        if (pred(n)) out.push(n);
+        if (n.children) {
+          for (var i = n.children.length - 1; i >= 0; i--) stack.push(n.children[i]);
+        }
+      }
+      return out;
+    }
+
+    function findFirst(root, pred) {
+      var list = findDescendants(root, pred);
+      return list.length ? list[0] : null;
+    }
+
+    function isBadgeNode(n) {
+      return /badge/i.test(n.name || '');
+    }
+
+    function isEndWrapper(n) {
+      return /end wrapper|trailing/i.test(n.name || '');
+    }
+
+    function isChevronNode(n) {
+      return /chevron/i.test(n.name || '');
+    }
+
+    function isIconWrapper(n) {
+      return /icon wrapper|leading icon/i.test(n.name || '');
+    }
+
+    // Extract the semantic icon name & optional pragma-assets key from an icon wrapper.
+    async function extractLeafIcon(container) {
+      if (!container) return null;
+      var leaf = null;
+      var stack = [container];
+      while (stack.length) {
+        var n = stack.pop();
+        if (!n || n.visible === false) continue;
+        if (n.type === 'INSTANCE') {
+          var info = await mainOf(n);
+          var fam = info ? info.name : n.name;
+          var key = info ? info.key : null;
+          var known = key && index.catalog[key];
+          if (known && known.library === 'pragma-assets') {
+            return { name: known.name || fam, key: key };
+          }
+          // Skip wrapper shells like "Icon" or ". Notifications + indicator" to reach the actual glyph
+          if (!/^(\.|icon\b)/i.test(fam) && !/indicator|wrapper/i.test(fam)) {
+            leaf = { name: fam, key: key };
+          }
+        }
+        if (n.children) {
+          for (var i = n.children.length - 1; i >= 0; i--) stack.push(n.children[i]);
+        }
+      }
+      return leaf;
+    }
+
+    async function extractNavItem(node) {
+      var info = node.type === 'INSTANCE' ? await mainOf(node) : null;
+      var vProps = node.type === 'INSTANCE' ? variantValues(node) : {};
+      // If this is an expandable wrapper holding an inner "Side navigation item", also inspect inner variant state
+      var innerItem = findFirst(node, function (c) {
+        return c !== node && c.type === 'INSTANCE' && /side navigation item$/i.test(c.name || '');
+      });
+      var innerProps = innerItem ? variantValues(innerItem) : {};
+      var stateVal = lower(findValue(vProps, 'state') || findValue(innerProps, 'state') || '');
+      var selectedVal = lower(findValue(vProps, 'selected') || findValue(innerProps, 'selected') || '');
+      var activeVal = lower(findValue(vProps, 'active') || findValue(innerProps, 'active') || '');
+      var active = stateVal === 'active' || stateVal === 'selected' || selectedVal === 'true' || activeVal === 'true';
+
+      // Extract label text (skip text inside badge / trailing end wrappers)
+      var label = '';
+      var badgeText = '';
+      var hasChevron = false;
+      var stack = (node.children || []).slice().reverse();
+      while (stack.length) {
+        var cur = stack.pop();
+        if (!cur || cur.visible === false) continue;
+        if (isBadgeNode(cur)) {
+          var bTexts = textLayers(cur);
+          if (bTexts.length && !badgeText) badgeText = bTexts[0].characters.trim();
+          continue;
+        }
+        if (isChevronNode(cur)) {
+          hasChevron = true;
+          continue;
+        }
+        if (isEndWrapper(cur)) {
+          var endBadge = findFirst(cur, isBadgeNode);
+          if (endBadge) {
+            var ebTexts = textLayers(endBadge);
+            if (ebTexts.length) badgeText = ebTexts[0].characters.trim();
+          }
+          if (findFirst(cur, isChevronNode)) hasChevron = true;
+          continue;
+        }
+        if (cur.type === 'TEXT' && cur.characters.trim()) {
+          if (!label) label = cur.characters.trim();
+          continue;
+        }
+        if (cur.children) {
+          for (var i = cur.children.length - 1; i >= 0; i--) stack.push(cur.children[i]);
+        }
+      }
+
+      var iconWrap = findFirst(node, isIconWrapper);
+      var icon = await extractLeafIcon(iconWrap || node);
+      var trailing = badgeText
+        ? { type: 'Badge', text: badgeText }
+        : (hasChevron ? { type: 'Icon', iconName: 'chevron-right' } : null);
+      if (!label && !icon) return null;
+      return {
+        label: label || (icon ? icon.name : 'Item'),
+        active: active,
+        icon: icon,
+        trailing: trailing,
+      };
+    }
+
+    function isNavItemNode(n) {
+      if (n.type !== 'INSTANCE') return false;
+      var nm = lower(n.name || '');
+      return nm === 'side navigation item' || nm === 'side navigation item expandable' || nm === 'item';
+    }
+
+    // Collect top-level nav items inside a container without double-counting an
+    // inner "Side navigation item" wrapped inside "Side navigation item expandable".
+    async function extractItemsFrom(container) {
+      var out = [];
+      if (!container) return out;
+      var stack = (container.children || []).slice().reverse();
+      while (stack.length) {
+        var n = stack.pop();
+        if (!n || n.visible === false) continue;
+        if (isNavItemNode(n)) {
+          var extracted = await extractNavItem(n);
+          if (extracted) out.push(extracted);
+          continue;
+        }
+        if (n.children) {
+          for (var i = n.children.length - 1; i >= 0; i--) stack.push(n.children[i]);
+        }
+      }
+      return out;
+    }
+
+    async function extractGroupsFrom(container) {
+      if (!container) return [];
+      var groupNodes = findDescendants(container, function (n) {
+        var nm = lower(n.name || '');
+        return /group/i.test(nm) && !/heading/i.test(nm) && !/slot/i.test(nm);
+      });
+      // Filter out nested groups inside already-captured groups
+      var topGroups = groupNodes.filter(function (g) {
+        var p = g.parent;
+        while (p && p !== container) {
+          if (groupNodes.indexOf(p) !== -1) return false;
+          p = p.parent;
+        }
+        return true;
+      });
+      var groups = [];
+      if (topGroups.length) {
+        for (var i = 0; i < topGroups.length; i++) {
+          var g = topGroups[i];
+          var headingNode = findFirst(g, function (c) { return /heading|title/i.test(c.name || '') && !isNavItemNode(c); });
+          var heading = headingNode ? (textLayers(headingNode)[0] ? textLayers(headingNode)[0].characters.trim() : '') : '';
+          var hasDivider = !!findFirst(g, function (c) { return /divider|rule/i.test(c.name || ''); });
+          var items = await extractItemsFrom(g);
+          if (items.length || heading) groups.push({ heading: heading || null, hasDivider: hasDivider, items: items });
+        }
+      } else {
+        var items = await extractItemsFrom(container);
+        if (items.length) groups.push({ heading: null, hasDivider: false, items: items });
+      }
+      return groups;
+    }
+
+    async function extractServiceName(header) {
+      if (!header) return null;
+      // 1. Check logo instance name first ("Canonical Juju logo" -> "Juju")
+      var logoNode = findFirst(header, function (n) {
+        return n.type === 'INSTANCE' && /logo/i.test(n.name || '');
+      });
+      if (logoNode) {
+        var texts = textLayers(logoNode);
+        for (var t = 0; t < texts.length; t++) {
+          var txt = texts[t].characters.trim();
+          if (txt && lower(txt) !== 'canonical') return txt;
+        }
+        var info = await mainOf(logoNode);
+        var raw = (info ? info.name : logoNode.name) || '';
+        var cleaned = raw
+          .replace(/^canonical\s+/i, '')
+          .replace(/\s+(logo|wordmark|symbol|mark)$/i, '')
+          .trim();
+        if (cleaned) return cleaned;
+      }
+      // 2. Fallback: first visible text inside header outside collapse button
+      var collapse = findFirst(header, function (n) { return /collapse|toggle/i.test(n.name || ''); });
+      var headerTexts = textLayers(header);
+      for (var i = 0; i < headerTexts.length; i++) {
+        var insideCollapse = false;
+        var p = headerTexts[i].parent;
+        while (p && p !== header) {
+          if (p === collapse) { insideCollapse = true; break; }
+          p = p.parent;
+        }
+        if (!insideCollapse && headerTexts[i].characters.trim()) return headerTexts[i].characters.trim();
+      }
+      return null;
+    }
+
+    async function extractSideNavContext(instance) {
+      var vProps = variantValues(instance);
+      var collapsed = lower(findValue(vProps, 'state') || '') === 'collapsed'
+        || lower(findValue(vProps, 'expanded') || '') === 'false'
+        || (instance.width > 0 && instance.width <= 80);
+      var secondaryNode = findFirst(instance, function (n) {
+        return /secondary/i.test(n.name || '') && !/header/i.test(n.name || '') && !/slot/i.test(n.name || '');
+      });
+      var hasSecondary = !!secondaryNode || instance.width >= 400;
+
+      var headerNode = findFirst(instance, function (n) {
+        return /header/i.test(n.name || '') && !/secondary/i.test(n.name || '');
+      });
+      var footerNode = findFirst(instance, function (n) {
+        return /footer/i.test(n.name || '');
+      });
+      var primaryContentNode = findFirst(instance, function (n) {
+        return /primary navigation content|groups slot|navigation items/i.test(n.name || '');
+      });
+      var contextSwitcherNode = findFirst(instance, function (n) {
+        return /context.?switcher/i.test(n.name || '');
+      });
+
+      var serviceName = await extractServiceName(headerNode);
+      var primaryGroups = await extractGroupsFrom(primaryContentNode);
+      // Fallback if source didn't have a named content wrapper: collect items excluding header/footer/secondary
+      if (!primaryGroups.length) {
+        var allItems = [];
+        var stack = (instance.children || []).slice().reverse();
+        while (stack.length) {
+          var n = stack.pop();
+          if (!n || n.visible === false || n === headerNode || n === footerNode || n === secondaryNode) continue;
+          if (isNavItemNode(n)) {
+            var it = await extractNavItem(n);
+            if (it) allItems.push(it);
+            continue;
+          }
+          if (n.children) {
+            for (var i = n.children.length - 1; i >= 0; i--) stack.push(n.children[i]);
+          }
+        }
+        if (allItems.length) primaryGroups = [{ heading: null, hasDivider: false, items: allItems }];
+      }
+      var footerItems = await extractItemsFrom(footerNode);
+
+      var secondaryTitle = null;
+      var secondaryGroups = [];
+      if (secondaryNode) {
+        var secHeader = findFirst(secondaryNode, function (n) { return /header/i.test(n.name || ''); });
+        if (secHeader) {
+          var st = textLayers(secHeader);
+          if (st.length) secondaryTitle = st[0].characters.trim();
+        }
+        secondaryGroups = await extractGroupsFrom(secondaryNode);
+      }
+
+      return {
+        height: instance.height || 0,
+        collapsed: collapsed,
+        hasSecondary: hasSecondary,
+        hasContextSwitcher: !!contextSwitcherNode,
+        serviceName: serviceName,
+        primaryGroups: primaryGroups,
+        footerItems: footerItems,
+        secondaryTitle: secondaryTitle,
+        secondaryGroups: secondaryGroups,
+      };
+    }
+
+    async function resolvePragmaIconComponent(icon) {
+      if (!icon) return null;
+      var pragmaAssets = index.pragmaNamesByLibrary['pragma-assets'] || {};
+      var key = null;
+      if (icon.key && index.catalog[icon.key] && index.catalog[icon.key].library === 'pragma-assets') {
+        key = icon.key;
+      } else if (icon.name) {
+        var match = pragmaAssets[nameKey(icon.name)];
+        if (!match && lower(icon.name) === 'profile') match = pragmaAssets[nameKey('user-profile')];
+        if (match) key = match.key;
+      }
+      if (!key) return null;
+      try {
+        return await importTarget({ type: 'component', key: key });
+      } catch (e) {
+        return null;
+      }
+    }
+
+    async function createPragmaNavItem(itemSet, itemData, level) {
+      var variants = itemSet.type === 'COMPONENT_SET'
+        ? itemSet.children.filter(function (c) { return c.type === 'COMPONENT'; })
+        : [itemSet];
+      var desired = { Level: level || 'Primary', State: itemData.active ? 'Active' : 'Default' };
+      var chosen = bestVariant(variants, desired) || (itemSet.defaultVariant || variants[0]);
+      var inst = chosen.createInstance();
+      setPropByNorm(inst, 'Label', itemData.label);
+      setPropByNorm(inst, 'Show leading icon', !!itemData.icon);
+      setPropByNorm(inst, 'Show trailing element', !!itemData.trailing);
+      if (itemData.icon) {
+        var iconComp = await resolvePragmaIconComponent(itemData.icon);
+        if (iconComp) setPropByNorm(inst, 'Leading icon', iconComp.id);
+      }
+      if (itemData.trailing) {
+        var trailNode = findFirst(inst, function (n) {
+          return n.type === 'INSTANCE' && /trailing element/i.test(n.name || '');
+        });
+        if (trailNode) {
+          setPropByNorm(trailNode, 'Type', itemData.trailing.type === 'Badge' ? 'Badge' : 'Icon');
+          if (itemData.trailing.type === 'Badge' && itemData.trailing.text) {
+            var badgeInst = findFirst(trailNode, function (n) { return n.type === 'INSTANCE' && /badge/i.test(n.name || ''); });
+            if (badgeInst) {
+              if (!setPropByNorm(badgeInst, 'Text', itemData.trailing.text)) {
+                var bt = textLayers(badgeInst);
+                if (bt.length) await setText(bt[0], itemData.trailing.text);
+              }
+            }
+          }
+        }
+      }
+      return inst;
+    }
+
+    async function populateGroupsSlot(slot, groups, level, groupSet, itemSet, ctxSwitcherComp) {
+      if (!slot || !slot.appendChild) return 0;
+      while (slot.children && slot.children.length) {
+        slot.children[0].remove();
+      }
+      if (ctxSwitcherComp) {
+        slot.appendChild(ctxSwitcherComp.createInstance());
+      }
+      var groupVariants = groupSet.type === 'COMPONENT_SET'
+        ? groupSet.children.filter(function (c) { return c.type === 'COMPONENT'; })
+        : [groupSet];
+      var chosenGroup = bestVariant(groupVariants, { Level: level }) || (groupSet.defaultVariant || groupVariants[0]);
+      var itemCount = 0;
+      for (var i = 0; i < groups.length; i++) {
+        var g = groups[i];
+        var gInst = chosenGroup.createInstance();
+        setPropByNorm(gInst, 'Show divider', i > 0 ? true : !!g.hasDivider);
+        setPropByNorm(gInst, 'Show group heading', !!g.heading);
+        if (g.heading) {
+          var headInst = findFirst(gInst, function (n) { return n.type === 'INSTANCE' && /group heading/i.test(n.name || ''); });
+          if (headInst) setPropByNorm(headInst, 'Heading', g.heading);
+        }
+        var repeater = findFirst(gInst, function (n) { return n.type === 'SLOT' && /item repeater/i.test(n.name || ''); });
+        if (repeater && repeater.appendChild) {
+          while (repeater.children && repeater.children.length) repeater.children[0].remove();
+          for (var j = 0; j < g.items.length; j++) {
+            repeater.appendChild(await createPragmaNavItem(itemSet, g.items[j], level));
+            itemCount++;
+          }
+        }
+        slot.appendChild(gInst);
+      }
+      return itemCount;
+    }
+
+    async function applySideNavContext(instance, ctx) {
+      var applied = { serviceName: null, primaryItems: 0, footerItems: 0, secondaryShown: ctx.hasSecondary };
+      // 1. Top-level state & secondary visibility
+      setPropByNorm(instance, 'State', ctx.collapsed ? 'Collapsed' : 'Expanded');
+      setPropByNorm(instance, 'Show secondary navigation', !!ctx.hasSecondary);
+
+      // 2. Logo service name
+      if (ctx.serviceName) {
+        var logoInst = findFirst(instance, function (n) { return n.type === 'INSTANCE' && norm(n.name) === 'logo'; });
+        if (logoInst && setPropByNorm(logoInst, 'Service name', ctx.serviceName)) {
+          applied.serviceName = ctx.serviceName;
+        }
+      }
+
+      // 3. Populate primary & footer slots using pragma-apps Item group and Item
+      try {
+        var groupSet = await importTarget({ type: 'set', key: PRAGMA_SIDENAV_GROUP_KEY });
+        var itemSet = await importTarget({ type: 'set', key: PRAGMA_SIDENAV_ITEM_KEY });
+        var ctxComp = ctx.hasContextSwitcher
+          ? await importTarget({ type: 'component', key: PRAGMA_SIDENAV_CONTEXT_KEY }).catch(function () { return null; })
+          : null;
+
+        var primarySlot = findFirst(instance, function (n) {
+          return n.type === 'SLOT' && /primary navigation content/i.test(n.name || '');
+        });
+        if (primarySlot && ctx.primaryGroups.length) {
+          applied.primaryItems = await populateGroupsSlot(primarySlot, ctx.primaryGroups, 'Primary', groupSet, itemSet, ctxComp);
+        }
+
+        var footerNode = findFirst(instance, function (n) { return n.type === 'INSTANCE' && norm(n.name) === 'footer'; });
+        var footerSlot = findFirst(footerNode, function (n) { return n.type === 'SLOT' && /item repeater/i.test(n.name || ''); });
+        if (footerSlot && footerSlot.appendChild && ctx.footerItems.length) {
+          while (footerSlot.children && footerSlot.children.length) footerSlot.children[0].remove();
+          for (var f = 0; f < ctx.footerItems.length; f++) {
+            footerSlot.appendChild(await createPragmaNavItem(itemSet, ctx.footerItems[f], 'Primary'));
+            applied.footerItems++;
+          }
+        }
+
+        if (ctx.hasSecondary) {
+          if (ctx.secondaryTitle) {
+            var secHeader = findFirst(instance, function (n) { return n.type === 'INSTANCE' && /secondary header/i.test(n.name || ''); });
+            if (secHeader) setPropByNorm(secHeader, 'Title', ctx.secondaryTitle);
+          }
+          var secondarySlot = findFirst(instance, function (n) {
+            return n.type === 'SLOT' && /secondary navigation content/i.test(n.name || '');
+          });
+          if (secondarySlot && ctx.secondaryGroups.length) {
+            await populateGroupsSlot(secondarySlot, ctx.secondaryGroups, 'Secondary', groupSet, itemSet, null);
+          }
+        }
+      } catch (e) {
+        // Keep the swapped shell even if subcomponent import fails in restricted contexts
+      }
+
+      // 4. Preserve source vertical height (and stretch inner primary/secondary panels to match)
+      if (ctx.height > 0 && instance.resize) {
+        try { instance.resize(instance.width, ctx.height); } catch (e) {}
+        var panels = findDescendants(instance, function (n) {
+          return n.type === 'INSTANCE' && /^side navigation (primary|secondary)$/i.test(n.name || '');
+        });
+        for (var p = 0; p < panels.length; p++) {
+          try {
+            if ('layoutSizingVertical' in panels[p]) panels[p].layoutSizingVertical = 'FILL';
+            else if (panels[p].resize) panels[p].resize(panels[p].width, ctx.height);
+          } catch (e) {
+            try { if (panels[p].resize) panels[p].resize(panels[p].width, ctx.height); } catch (e2) {}
+          }
+        }
+      }
+      return applied;
+    }
+
     async function swap(instance) {
       if (readOrigin(instance)) return { id: instance.id, skipped: 'already-migrated' };
       if (instance.type === 'TEXT') return swapText(instance);
@@ -775,24 +1247,31 @@ var PragmaMigrate = (function () {
       var info = await mainOf(instance);
       var entry = index.byKey[item.key];
       var target = pickTarget(entry, item.variants);
+      var isSideNavTarget = target.key === PRAGMA_SIDENAV_KEY || target.key === PRAGMA_SIDENAV_PRIMARY_KEY;
+      var sideNavCtx = isSideNavTarget ? await extractSideNavContext(instance) : null;
       var before = {
         props: nonVariantValues(instance),
         texts: textLayers(instance).map(function (text) { return { name: text.name, characters: text.characters }; }),
+        height: instance.height || 0,
       };
       var component = await resolveComponent(target, item.variants);
       var origin = {
         v: 1,
         mappingId: entry.id,
         sourceKey: info.main.key,
+        sourceId: info.main.id,
         sourceName: info.main.name,
         family: info.name,
         name: instance.name,
         props: before.props,
         texts: before.texts,
+        height: before.height,
         nested: target.nested === 'swap',
       };
       instance.swapComponent(component);
-      var carried = await carryContent(instance, before, target);
+      var carried = isSideNavTarget
+        ? await applySideNavContext(instance, sideNavCtx)
+        : await carryContent(instance, before, target);
       writeOrigin(instance, origin);
       // Slot-based wrappers (Tabs) keep their slot content on swap; migrate
       // the legacy items inside the slot as well.
@@ -818,8 +1297,17 @@ var PragmaMigrate = (function () {
       if (origin.kind === 'text') return revertText(instance, origin);
       await fixTextInside(instance, 'revert');
       if (origin.nested) await applyAll(instance.children || [], 'revert');
-      var source = await figma.importComponentByKeyAsync(origin.sourceKey);
+      var source;
+      try {
+        source = await figma.importComponentByKeyAsync(origin.sourceKey);
+      } catch (e) {
+        source = origin.sourceId ? await figma.getNodeByIdAsync(origin.sourceId) : null;
+        if (!source) throw e;
+      }
       instance.swapComponent(source);
+      if (origin.height > 0 && instance.resize) {
+        try { instance.resize(instance.width, origin.height); } catch (e) {}
+      }
       var defs = instance.componentProperties || {};
       var restore = {};
       Object.keys(origin.props || {}).forEach(function (key) {
