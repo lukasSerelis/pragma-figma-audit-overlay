@@ -21,11 +21,6 @@
       "kind": "legacy",
       "libraryKey": "lk-c5f6b7af4f0bf90f914001fc65022d6a86242357827db0e7b36030656bdd48072a21a3947aca0184353478a4cdf8725d07aba5269d83bb991005380fd212585b"
     },
-    "anbox-vanilla": {
-      "name": "🟠✳️ Anbox components (Vanilla)",
-      "kind": "legacy",
-      "libraryKey": "lk-cd6d400befc54e66b4277c4e930953a8fb3d5c3a184439ca653c2d4e488f21feb0979894385b66ff3f31d682ff4b379e2aa4acee545c327348278ac376ca73dd"
-    },
     "pragma-global": {
       "name": "🚧 [WIP] - Pragma - Global UI blocks library",
       "kind": "pragma",
@@ -49,12 +44,6 @@
       "kind": "pragma",
       "tier": "apps_launchpad",
       "libraryKey": "lk-4a319f9c2fe07e5011dcaf2931dfa92380d583b9b85deb8f835119a5ad16fad1e5c4b9361b61e5beeeb3517e903de12fa4c064d8ed14e510b7bbb9d8b8b3474e"
-    },
-    "anbox-pragma": {
-      "name": "✳️ Anbox components (Pragma)",
-      "kind": "pragma",
-      "tier": "apps_anbox",
-      "libraryKey": "lk-0368dceb8d596ca32428e95307e29f3171fe6265cef20f56f352233143140fd4bc08d6498697073d7cc6c3fc44f229478d206c85feb10ccfe206a40155846fea"
     },
     "contrib-data-table": {
       "name": "25.10 Data table - Design system contributions",
@@ -208,126 +197,6 @@
       "library": "pragma-apps",
       "name": "Footer",
       "type": "set"
-    },
-    "afbc323678148bd3d755640de5860e76d5510ed4": {
-      "library": "anbox-pragma",
-      "name": "Chevron-toggle",
-      "type": "set"
-    },
-    "145fee15ef2f9375a978c718c55bdbe5b75745ff": {
-      "library": "anbox-pragma",
-      "name": "Context Switcher footer CTA",
-      "type": "set"
-    },
-    "a1a1ed69f28086d1f9d5768d34bfcce1a8703aa8": {
-      "library": "anbox-pragma",
-      "name": "Instances actions contextual menu",
-      "type": "set"
-    },
-    "73df6661cf6b21be95cb50715f017ebd02ec35d7": {
-      "library": "anbox-pragma",
-      "name": "Notification",
-      "type": "set"
-    },
-    "b446c2e86c572e1223bbf886789a42d5fec5829c": {
-      "library": "anbox-pragma",
-      "name": "Rule",
-      "type": "set"
-    },
-    "8a0fba81318fe1b791169369c48c8b3451a897af": {
-      "library": "anbox-pragma",
-      "name": "Selection menu",
-      "type": "set"
-    },
-    "cce31fba65ce991bdad532935aa6b901d37ac80c": {
-      "library": "anbox-pragma",
-      "name": "Side navigation",
-      "type": "set"
-    },
-    "8f351dbcfdc504f39e1ce9631950c299c0e695d4": {
-      "library": "anbox-pragma",
-      "name": "Side navigation divider",
-      "type": "set"
-    },
-    "28036dec9ad30a12f78bffb111f25377bce135bd": {
-      "library": "anbox-pragma",
-      "name": "Side navigation full",
-      "type": "set"
-    },
-    "adb06b50123d0cb284a6d5a12cb5f6e65611b6bb": {
-      "library": "anbox-pragma",
-      "name": "Side navigation group heading",
-      "type": "component"
-    },
-    "e05fbbb967adf924aad5558d16c76e0a2d827087": {
-      "library": "anbox-pragma",
-      "name": "Side navigation group heading/Primary",
-      "type": "component"
-    },
-    "58515ce1dd7994cf18463d0ad51d29209b7313de": {
-      "library": "anbox-pragma",
-      "name": "Side navigation header",
-      "type": "set"
-    },
-    "024a6e1dc28faf48a0c2350d0800d613048bf381": {
-      "library": "anbox-pragma",
-      "name": "Side navigation item",
-      "type": "set"
-    },
-    "d633d0f0dcd3623e1a0b25cf4fd9a89dcebcab11": {
-      "library": "anbox-pragma",
-      "name": "Side navigation item",
-      "type": "set"
-    },
-    "ff3b6dbc6f499de2793529bc49f90198f09a7966": {
-      "library": "anbox-pragma",
-      "name": "Side navigation item expandable",
-      "type": "set"
-    },
-    "1d768f1a897b367d777c4bd4940244f368607d9d": {
-      "library": "anbox-pragma",
-      "name": "Side navigation item group",
-      "type": "set"
-    },
-    "f338273f96a23a3a23beffb9ed2a518765b45b71": {
-      "library": "anbox-pragma",
-      "name": "Side navigation primary header",
-      "type": "set"
-    },
-    "c6508bee47775e4328ccf8aed4b83747f4d85554": {
-      "library": "anbox-pragma",
-      "name": "Side navigation rule",
-      "type": "component"
-    },
-    "2e871e3efadc6afc931a302c7bcac658c10f2510": {
-      "library": "anbox-pragma",
-      "name": "Side navigation secondary header",
-      "type": "component"
-    },
-    "eac5fc8078470b27d2834338ed744d25d086533d": {
-      "library": "anbox-pragma",
-      "name": "Status bar",
-      "type": "set"
-    },
-    "a44d6a401e3721a55ae5f326ba09baab82ff53db": {
-      "library": "anbox-pragma",
-      "name": "Status bar notifications",
-      "type": "set"
-    },
-    "3beefd69271c6da6b79de3e024d50cc8cb2481be": {
-      "library": "anbox-vanilla",
-      "name": "Tableination - Numbers",
-      "type": "component"
-    },
-    "3fd33a5bf51bec0a2e1d32ae9dd769fea83580c8": {
-      "library": "anbox-vanilla",
-      "name": "Tablination Controls",
-      "type": "component"
-    },
-    "df4add57fe43e5c58b32396bfb5c3afed0869a4a": {
-      "library": "anbox-vanilla",
-      "name": "Tablination per page select",
-      "type": "component"
     },
     "e2a5bc231cc16d764db10fe427b7f24c7fa0e08b": {
       "library": "contrib-data-table",
@@ -2769,8 +2638,8 @@
       "block": "apps.component.side_navigation",
       "contribution": {
         "reason": "figma-missing",
-        "note": "SideNavigation is an apps-tier block; only Launchpad and Anbox ship Figma versions, which are product-specific.",
-        "next": "Contribute SideNavigation to the shared apps library, or confirm an app-specific reuse."
+        "note": "SideNavigation is now in Pragma Apps UI blocks library (`pragma-apps`); variant mapping from Vanilla Side navigation item still needs verification.",
+        "next": "Map Vanilla Side navigation item variants to pragma-apps Item / Side navigation."
       },
       "targets": []
     }

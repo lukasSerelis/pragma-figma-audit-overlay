@@ -13,6 +13,18 @@ var BUCKET_COLORS = {
 
 var lastScan = null;
 var lastScope = 'page';
+var scanSeq = 0;
+var programmaticSelectionKey = null;
+
+function selectionKey(nodes) {
+  return (nodes || []).map(function (n) { return n.id; }).sort().join(',');
+}
+
+function setSelectionSilently(nodes) {
+  var filtered = (nodes || []).filter(function (node) { return 'visible' in node; });
+  programmaticSelectionKey = selectionKey(filtered);
+  figma.currentPage.selection = filtered;
+}
 
 // ------------------------------------------------------------ mapping state
 
@@ -205,11 +217,16 @@ async function summarizeFrames(result, roots) {
 
 async function runScan(scope) {
   lastScope = scope || lastScope;
+  var seq = ++scanSeq;
   var roots = rootsFor(lastScope);
   var engine = makeEngine();
-  lastScan = await engine.scan(roots);
+  var scanned = await engine.scan(roots);
+  if (seq !== scanSeq) return scanned;
+  lastScan = scanned;
   var modeInfo = await engine.modeStatus(await engine.contextsFor(lastScan.items), typographyMode());
+  if (seq !== scanSeq) return lastScan;
   var frames = await summarizeFrames(lastScan, roots);
+  if (seq !== scanSeq) return lastScan;
   figma.ui.postMessage({
     type: 'scan-result',
     scope: lastScope,
@@ -440,13 +457,13 @@ async function handle(message) {
       return;
     case 'select': {
       var nodes = await nodesById(message.ids);
-      figma.currentPage.selection = nodes.filter(function (node) { return 'visible' in node; });
+      setSelectionSilently(nodes);
       if (nodes.length) figma.viewport.scrollAndZoomIntoView(nodes);
       return;
     }
     case 'spotlight': {
       var spotNodes = await nodesById(message.ids || []);
-      figma.currentPage.selection = spotNodes.filter(function (node) { return 'visible' in node; });
+      setSelectionSilently(spotNodes);
       if (spotNodes.length) figma.viewport.scrollAndZoomIntoView(spotNodes);
       var spotScan = lastScan || (await runScan(lastScope));
       await drawOverlay(spotScan, true, message.ids || []);
@@ -456,7 +473,7 @@ async function handle(message) {
     case 'scan-frame': {
       var frameNodes = await nodesById([message.id]);
       if (frameNodes.length) {
-        figma.currentPage.selection = frameNodes.filter(function (node) { return 'visible' in node; });
+        setSelectionSilently(frameNodes);
         figma.viewport.scrollAndZoomIntoView(frameNodes);
         await runScan('selection');
         await describeSelection();
@@ -568,7 +585,28 @@ if (figma.command && figma.command !== 'open') {
     });
   };
   figma.on('selectionchange', function () {
-    describeSelection().catch(function () {});
+    var sel = figma.currentPage.selection.filter(function (node) { return !isOverlay(node); });
+    var key = selectionKey(sel);
+    if (programmaticSelectionKey !== null && key === programmaticSelectionKey) {
+      programmaticSelectionKey = null;
+      describeSelection().catch(function () {});
+      return;
+    }
+    programmaticSelectionKey = null;
+    var clickedContainer = sel.length > 0 && sel.every(function (node) {
+      return node.type === 'FRAME' || node.type === 'SECTION' || node.type === 'COMPONENT' || node.type === 'COMPONENT_SET';
+    });
+    if (lastScope === 'selection' || clickedContainer) {
+      var hadOverlay = !!findOverlay();
+      runScan('selection')
+        .then(function (scanned) {
+          if (hadOverlay) return drawOverlay(scanned, true);
+        })
+        .then(describeSelection)
+        .catch(function () {});
+    } else {
+      describeSelection().catch(function () {});
+    }
   });
   figma.on('currentpagechange', function () {
     lastScan = null;

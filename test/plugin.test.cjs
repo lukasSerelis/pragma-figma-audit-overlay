@@ -24,6 +24,7 @@ function host({ command, children, selection = [] }) {
   page.appendChild = (node) => { page.children = page.children.filter((n) => n !== node).concat(node); node.parent = page; };
   children.forEach((child) => page.appendChild(child));
   const rootData = {};
+  const listeners = {};
   const out = { posted: [], notices: [], closed: null, page, rootData };
   const shell = (type) => {
     const data = {};
@@ -47,7 +48,7 @@ function host({ command, children, selection = [] }) {
     currentPage: page,
     showUI() {},
     ui: { postMessage: (message) => out.posted.push(message), resize() {} },
-    on() {},
+    on(event, fn) { (listeners[event] = listeners[event] || []).push(fn); },
     notify: (text) => out.notices.push(text),
     closePlugin: (text) => { out.closed = text; },
     viewport: { scrollAndZoomIntoView() {} },
@@ -56,6 +57,7 @@ function host({ command, children, selection = [] }) {
     createFrame: () => shell('FRAME'),
     createRectangle: () => shell('RECTANGLE'),
   });
+  out.emit = async (event) => { (listeners[event] || []).forEach((fn) => fn()); await settle(); };
   out.send = async (message) => { out.figma.ui.onmessage(message); await settle(); };
   out.last = (type) => out.posted.filter((m) => m.type === type).pop();
   vm.runInNewContext(code, { figma: out.figma, __html__: '<html></html>', console, setImmediate });
@@ -233,5 +235,36 @@ test('mergeMapping blocks learned-pragma overrides over bundled legacy keys and 
   const afterUnmark = plugin.last('scan-result').result.groups;
   assert.equal(afterUnmark.find((g) => g.family === 'Wizard step').status, 'unknown');
 });
+
+test('clicking a new frame auto-refreshes the scan, while programmatic Select does not collapse scope', async () => {
+  const btn = fx.makeInstance(fx.vanillaButton);
+  const rule = fx.makeInstance(fx.vanillaRule);
+  const frameA = fx.frame('Frame A', [btn, rule]);
+  const frameB = fx.frame('Frame B', [fx.makeInstance(fx.pragmaTag)]);
+  const plugin = host({ command: 'open', children: [frameA, frameB], selection: [] });
+  await settle();
+
+  // Starts in page scope (3 items across both frames)
+  assert.equal(plugin.last('scan-result').scope, 'page');
+  assert.equal(plugin.last('scan-result').result.totals.all, 3);
+
+  // Clicking Frame A auto-switches to selection scope and scans Frame A (2 items)
+  plugin.page.selection = [frameA];
+  await plugin.emit('selectionchange');
+  assert.equal(plugin.last('scan-result').scope, 'selection');
+  assert.equal(plugin.last('scan-result').result.totals.all, 2);
+
+  // Programmatic Select of a child component inside Frame A must NOT collapse the scan to 1 item
+  await plugin.send({ type: 'select', ids: [rule.id] });
+  await plugin.emit('selectionchange');
+  assert.equal(plugin.last('scan-result').result.totals.all, 2);
+
+  // Clicking Frame B auto-refreshes to Frame B (1 Pragma item)
+  plugin.page.selection = [frameB];
+  await plugin.emit('selectionchange');
+  assert.equal(plugin.last('scan-result').result.totals.all, 1);
+  assert.equal(plugin.last('scan-result').result.totals.percent.pragmaNow, 100);
+});
+
 
 
