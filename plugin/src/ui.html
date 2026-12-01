@@ -1,0 +1,415 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<style>
+  :root {
+    --done: #0E8420; --swap: #0066CC; --review: #7B3FBF; --contribute: #C76000; --triage: #C7162B;
+    --bg: var(--figma-color-bg, #ffffff); --bg2: var(--figma-color-bg-secondary, #f7f7f7);
+    --text: var(--figma-color-text, #111111); --muted: var(--figma-color-text-secondary, #555555);
+    --border: var(--figma-color-border, #d9d9d9); --brand: #111111;
+    --onbrand: #ffffff;
+    --accent: #E95420;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 12px/1.4 "Ubuntu Sans", Ubuntu, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; color: var(--text); background: var(--bg); }
+  header { display: flex; align-items: center; gap: 8px; padding: 10px 12px; border-bottom: 1px solid var(--border); position: sticky; top: 0; background: var(--bg); z-index: 3; }
+  header .brand-mark { width: 3px; height: 16px; background: var(--accent); flex: none; }
+  header h1 { font-size: 13px; font-weight: 600; margin: 0; flex: 1; }
+  .seg { display: inline-flex; border: 1px solid var(--border); border-radius: 2px; overflow: hidden; }
+  .seg button { border: 0; border-radius: 0; background: transparent; padding: 3px 8px; }
+  .seg button.on { background: var(--text); color: var(--bg); font-weight: 600; }
+  button { font: inherit; color: var(--text); background: var(--bg); border: 1px solid var(--border); border-radius: 2px; padding: 4px 8px; cursor: pointer; }
+  button:hover { background: var(--bg2); }
+  button.primary { background: var(--brand); color: var(--onbrand); border-color: var(--brand); font-weight: 600; }
+  button.primary:hover { opacity: 0.88; background: var(--brand); }
+  button:disabled { opacity: .45; cursor: default; }
+  section { padding: 10px 12px; border-bottom: 1px solid var(--border); }
+  .big { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .big strong { font-size: 22px; line-height: 1.1; }
+  .ready-chip { display: inline-flex; align-items: center; padding: 1px 7px; font-size: 11px; font-weight: 700; border: 1px solid transparent; white-space: nowrap; }
+  .ready-chip.tier-high { color: #0a6317; background: rgba(14, 132, 32, 0.12); border-color: rgba(14, 132, 32, 0.4); }
+  .ready-chip.tier-mid { color: #8f4400; background: rgba(199, 96, 0, 0.12); border-color: rgba(199, 96, 0, 0.4); }
+  .ready-chip.tier-low { color: #9c1121; background: rgba(199, 22, 43, 0.11); border-color: rgba(199, 22, 43, 0.4); }
+  .bar { display: flex; height: 8px; overflow: hidden; background: var(--bg2); margin: 8px 0; }
+  .bar span { display: block; height: 100%; }
+  .kpi-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin: 8px 0; }
+  .kpi-btn { display: grid; gap: 1px; padding: 6px 7px; text-align: left; background: var(--bg2); border: 1px solid var(--border); border-left: 3px solid var(--border); border-radius: 2px; }
+  .kpi-btn b { font-size: 13px; line-height: 1.2; }
+  .kpi-btn span { font-size: 10.5px; color: var(--muted); }
+  .kpi-btn.k-ready { border-left-color: var(--done); }
+  .kpi-btn.k-review { border-left-color: var(--review); }
+  .kpi-btn.k-gaps { border-left-color: var(--triage); }
+  .kpi-btn.on { background: var(--bg); border-color: var(--text); }
+  .legend { display: grid; grid-template-columns: 1fr 1fr; gap: 2px 10px; }
+  .legend button { border: 0; padding: 2px 0; text-align: left; display: flex; gap: 6px; align-items: center; background: transparent; font-size: 11px; }
+  .legend button.on { font-weight: 600; text-decoration: underline; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; flex: none; display: inline-block; }
+  .row { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+  .muted { color: var(--muted); }
+  .card { background: var(--bg2); border: 1px solid var(--border); padding: 8px; display: grid; gap: 6px; }
+  .tabs-bar { display: flex; border-bottom: 1px solid var(--border); margin: -10px -12px 10px; padding: 0 12px; background: var(--bg); overflow: visible; }
+  .tabs-bar button { border: 0; border-bottom: 3px solid transparent; border-radius: 0; padding: 8px 12px; background: transparent; font-weight: 500; }
+  .tabs-bar button.on { border-bottom-color: var(--text); font-weight: 700; }
+  .search-input { width: 100%; font: inherit; color: var(--text); background: var(--bg); border: 1px solid var(--border); border-bottom-color: var(--text); border-radius: 0; padding: 4px 8px; margin-bottom: 8px; }
+  .group { border: 1px solid var(--border); border-radius: 2px; padding: 8px; margin-bottom: 6px; display: grid; gap: 4px; background: var(--bg); }
+  .group.is-spotlit { border-color: var(--text); box-shadow: inset 3px 0 0 var(--text); }
+  .group .title { display: flex; gap: 6px; align-items: center; }
+  .group .title b { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .pill { font-size: 10px; padding: 1px 6px; border-radius: 2px; color: #fff; white-space: nowrap; }
+  .arrow { color: var(--muted); }
+  .actions { display: flex; gap: 4px; flex-wrap: wrap; }
+  .actions button { padding: 2px 6px; font-size: 11px; }
+  .frame-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 7px 8px; border: 1px solid var(--border); margin-bottom: 6px; background: var(--bg); }
+  .frame-info { min-width: 0; flex: 1; }
+  .frame-info b { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .frame-blockers { font-size: 11px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin-top: 2px; }
+  #notice { position: fixed; left: 12px; right: 12px; bottom: 12px; background: var(--text); color: var(--bg); padding: 6px 10px; border-radius: 2px; display: none; z-index: 5; }
+  #export { display: none; }
+  textarea { width: 100%; height: 180px; font: 11px/1.4 ui-monospace, monospace; color: var(--text); background: var(--bg); border: 1px solid var(--border); border-radius: 2px; }
+  label.check { display: inline-flex; gap: 4px; align-items: center; }
+  footer { padding: 10px 12px 48px; display: flex; gap: 6px; flex-wrap: wrap; }
+</style>
+</head>
+<body>
+<header>
+  <span class="brand-mark" aria-hidden="true"></span>
+  <h1>Pragma Migrate</h1>
+  <div class="seg" id="scope">
+    <button data-scope="selection">Selection</button>
+    <button data-scope="page">Page</button>
+  </div>
+  <button id="rescan" title="Rescan">↻</button>
+</header>
+
+<section id="coverage">
+  <div class="big"><strong id="after">–</strong><span id="kindsChip"></span><span class="muted">after swaps</span></div>
+  <div class="muted" id="now">Scanning…</div>
+  <div class="bar" id="bar"></div>
+  <div class="kpi-row" id="kpis"></div>
+  <div class="legend" id="legend"></div>
+  <div class="muted" id="kinds" style="margin-top:6px"></div>
+  <div class="row" style="margin-top:8px">
+    <span>Text sizes</span>
+    <div class="seg" id="mode">
+      <button data-mode="apps">Apps</button>
+      <button data-mode="sites">Sites</button>
+    </div>
+    <span class="muted" id="modeNote"></span>
+  </div>
+  <div class="row" style="margin-top:8px">
+    <button class="primary" id="swapAll">Swap ready</button>
+    <label class="check"><input type="checkbox" id="includeReview"> include review</label>
+    <button id="revertAll">Revert all</button>
+    <label class="check"><input type="checkbox" id="highlight"> Highlight</label>
+  </div>
+</section>
+
+<section id="selection"></section>
+
+<section>
+  <div class="tabs-bar" id="viewTabs" style="display:none">
+    <button data-tab="groups" class="on">Components</button>
+    <button data-tab="frames" id="framesTabBtn">Frames</button>
+  </div>
+  <div id="groupsPane">
+    <input type="search" id="groupSearch" class="search-input" placeholder="Filter components by name or Pragma block…" />
+    <div id="groups"></div>
+  </div>
+  <div id="framesPane" style="display:none">
+    <div id="framesList"></div>
+  </div>
+</section>
+
+<section id="export">
+  <div class="row" style="justify-content:space-between"><b id="exportTitle"></b><button id="closeExport">Close</button></div>
+  <textarea id="exportText" readonly></textarea>
+  <div class="row"><button class="primary" id="copy">Copy</button><span class="muted">Paste into a PR, issue or agent chat.</span></div>
+</section>
+
+<footer>
+  <button id="report">Gap report</button>
+  <button id="exportScan">Scan JSON</button>
+  <button id="exportMapping">Mapping overrides</button>
+  <button id="reset">Reset overrides</button>
+</footer>
+
+<div id="notice"></div>
+
+<script>
+const BUCKETS = [
+  ['done', 'Already Pragma'], ['swap', 'Ready to swap'], ['review', 'Needs review'],
+  ['contribute', 'Needs contribution'], ['triage', 'Needs triage'],
+];
+const STATUS_BUCKET = { pragma: 'done', ready: 'swap', review: 'review', contribution: 'contribute', unmapped: 'triage', unknown: 'triage', local: 'triage', detached: 'triage', unstyled: 'triage' };
+let state = { scope: 'page', result: null, frames: [], filter: null, query: '', tab: 'groups', spotlight: null, selection: null, pair: null };
+
+const $ = (id) => document.getElementById(id);
+const send = (msg) => parent.postMessage({ pluginMessage: msg }, '*');
+const esc = (s) => String(s == null ? '' : s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const color = (bucket) => `var(--${bucket})`;
+const readyTier = (pct) => (pct >= 75 ? 'tier-high' : pct >= 50 ? 'tier-mid' : 'tier-low');
+
+function renderScope() {
+  document.querySelectorAll('#scope button').forEach((b) => b.classList.toggle('on', b.dataset.scope === state.scope));
+}
+
+function renderTabs() {
+  const hasFrames = (state.frames || []).length > 1;
+  $('viewTabs').style.display = hasFrames ? 'flex' : 'none';
+  if (!hasFrames) state.tab = 'groups';
+  $('framesTabBtn').textContent = `Frames (${(state.frames || []).length})`;
+  document.querySelectorAll('#viewTabs button').forEach((b) => b.classList.toggle('on', b.dataset.tab === state.tab));
+  $('groupsPane').style.display = state.tab === 'groups' ? 'block' : 'none';
+  $('framesPane').style.display = state.tab === 'frames' ? 'block' : 'none';
+}
+
+function renderCoverage() {
+  const r = state.result;
+  if (!r) return;
+  const t = r.totals;
+  const totalKinds = r.groups.length;
+  const readyKinds = r.groups.filter((g) => g.bucket === 'done' || g.bucket === 'swap').length;
+  const reviewKinds = r.groups.filter((g) => g.bucket === 'review').length;
+  const gapKinds = r.groups.filter((g) => g.bucket === 'contribute' || g.bucket === 'triage').length;
+  const kindsPct = totalKinds ? Math.round((readyKinds / totalKinds) * 100) : 0;
+
+  $('after').textContent = t.all ? `${t.percent.pragmaAfterSwap}%` : '–';
+  $('kindsChip').innerHTML = totalKinds
+    ? `<span class="ready-chip ${readyTier(kindsPct)}" title="Distinct component & text style types ready in Pragma">${readyKinds}/${totalKinds} types (${kindsPct}%)</span>`
+    : '';
+  $('now').textContent = t.all
+    ? `${t.percent.pragmaNow}% Pragma now · ${t.all} instance${t.all === 1 ? '' : 's'} across ${totalKinds} type${totalKinds === 1 ? '' : 's'} in ${state.scope}`
+    : (state.empty ? `Nothing selected — choose layers or switch to Page.` : 'No component instances found.');
+  $('bar').innerHTML = BUCKETS.map(([b]) => t.buckets[b] ? `<span title="${b}" style="width:${(t.buckets[b] / t.all) * 100}%;background:${color(b)}"></span>` : '').join('');
+  $('kpis').innerHTML = [
+    ['ready-all', 'k-ready', `${readyKinds} types`, 'Ready / Pragma'],
+    ['review', 'k-review', `${reviewKinds} types`, 'Needs review'],
+    ['gaps-all', 'k-gaps', `${gapKinds} types`, 'Contribute / triage'],
+  ].map(([f, cls, num, lbl]) =>
+    `<button type="button" class="kpi-btn ${cls}${state.filter === f ? ' on' : ''}" data-bucket="${f}"><b>${num}</b><span>${lbl}</span></button>`).join('');
+  $('legend').innerHTML = BUCKETS.map(([b, label]) =>
+    `<button data-bucket="${b}" class="${state.filter === b ? 'on' : ''}"><span class="dot" style="background:${color(b)}"></span>${label}: ${t.buckets[b]}</button>`).join('');
+  const ready = t.buckets.swap + ($('includeReview').checked ? t.buckets.review : 0);
+  $('swapAll').textContent = `Swap ${ready} ready`;
+  $('swapAll').disabled = !ready;
+  $('highlight').checked = !!state.overlay;
+  const k = t.byKind || {};
+  const line = (label, x) => x && x.all ? `${label}: ${x.percent.pragmaNow}% → ${x.percent.pragmaAfterSwap}% (${x.all})` : null;
+  $('kinds').textContent = [line('Components', k.component), line('Typography', k.text)].filter(Boolean).join(' · ');
+  document.querySelectorAll('#mode button').forEach((b) => b.classList.toggle('on', b.dataset.mode === state.mode));
+  const info = state.modeInfo || { contexts: 0, matching: 0 };
+  const behind = info.contexts - info.matching;
+  $('modeNote').innerHTML = !info.contexts
+    ? 'applied to frames on swap'
+    : behind
+      ? `${behind} frame(s) with Pragma content not on ${esc(state.mode)} sizes <button data-act="apply-mode">Apply</button>`
+      : `${info.contexts} frame(s) on ${esc(state.mode)} sizes`;
+}
+
+function groupActions(g) {
+  const ids = esc(JSON.stringify(g.ids));
+  const out = [
+    `<button data-act="spotlight" data-family="${esc(g.family)}" data-ids="${ids}" title="Highlight only this component on canvas &amp; zoom">Spotlight</button>`,
+    `<button data-act="select" data-ids="${ids}">Select</button>`,
+  ];
+  const pending = g.count - g.migrated;
+  if ((g.status === 'ready' || g.status === 'review') && pending) out.push(`<button data-act="swap" data-ids="${ids}">Swap ${pending}</button>`);
+  if (g.migrated) out.push(`<button data-act="revert" data-ids="${ids}">Revert ${g.migrated}</button>`);
+  if (g.status === 'review' && g.mappingId) out.push(`<button data-act="status" data-id="${esc(g.mappingId)}" data-status="ready">Approve mapping</button>`);
+  if ((g.status === 'ready' || g.status === 'review' || g.status === 'unmapped') && g.mappingId) out.push(`<button data-act="contribute" data-id="${esc(g.mappingId)}">Needs contribution…</button>`);
+  if (g.suggestion && g.componentKey && !g.mappingId) {
+    out.push(`<button data-act="suggest" data-key="${esc(g.componentKey)}" data-family="${esc(g.family)}" data-type="${esc(g.componentType || 'component')}" data-target="${esc(JSON.stringify(g.suggestion))}">Map to Pragma ${esc(g.suggestion.name)}</button>`);
+  }
+  if (g.status === 'unknown' && g.componentKey && g.kind !== 'text') {
+    out.push(`<button data-act="classify" data-key="${esc(g.componentKey)}" data-family="${esc(g.family)}" data-kind="pragma">It's Pragma</button>`);
+    out.push(`<button data-act="classify" data-key="${esc(g.componentKey)}" data-family="${esc(g.family)}" data-kind="legacy">It's legacy</button>`);
+  }
+  return out.join('');
+}
+
+function matchesFilter(g, f) {
+  if (!f) return true;
+  if (f === 'ready-all') return g.bucket === 'done' || g.bucket === 'swap';
+  if (f === 'gaps-all') return g.bucket === 'contribute' || g.bucket === 'triage';
+  return g.bucket === f;
+}
+
+function renderGroups() {
+  const r = state.result;
+  if (!r) return;
+  const q = (state.query || '').trim().toLowerCase();
+  const groups = r.groups.filter((g) => {
+    if (!matchesFilter(g, state.filter)) return false;
+    if (!q) return true;
+    const hay = `${g.family} ${g.block || ''} ${g.label || ''} ${(g.targets || []).map((t) => t.name).join(' ')}`.toLowerCase();
+    return hay.includes(q);
+  });
+  if (!groups.length) { $('groups').innerHTML = '<div class="muted">Nothing matches this filter.</div>'; return; }
+  $('groups').innerHTML = groups.map((g) => {
+    const target = g.targets && g.targets.length ? `<span class="arrow">→</span> ${esc(g.targets.map((t) => t.name).join(' / '))}` : '';
+    const c = g.contribution;
+    const detail = c ? `<div class="muted">${esc(c.reason || '')}${c.note ? ' — ' + esc(c.note) : ''}${c.next ? '<br>Next: ' + esc(c.next) : ''}</div>` : '';
+    const variants = Object.keys(g.variants || {}).length > 1 ? `<div class="muted">${Object.keys(g.variants).length} variants in use</div>` : '';
+    const extra = [g.kind === 'text' ? 'Text style' : null, g.block ? esc(g.block) : null, g.nested ? `${g.nested} nested` : null, g.migrated ? `${g.migrated} migrated` : null].filter(Boolean).join(' · ');
+    const suggestion = g.suggestion && !g.mappingId ? `<div>Pragma has <b>${esc(g.suggestion.name)}</b> <span class="muted">(${esc(g.suggestion.library)}, same name, unverified)</span></div>` : '';
+    return `<div class="group${state.spotlight === g.family ? ' is-spotlit' : ''}">
+      <div class="title"><span class="dot" style="background:${color(g.bucket)}"></span><b title="${esc(g.family)}">${esc(g.family)} ×${g.count}</b><span class="pill" style="background:${color(g.bucket)}">${esc(g.label)}</span></div>
+      <div>${target}</div>
+      ${extra ? `<div class="muted">${extra}</div>` : ''}${variants}${detail}${suggestion}
+      <div class="actions">${groupActions(g)}</div>
+    </div>`;
+  }).join('');
+}
+
+function renderFrames() {
+  const frames = state.frames || [];
+  if (!frames.length) { $('framesList').innerHTML = '<div class="muted">Switch to Page scope with 2+ frames to compare migration effort per screen.</div>'; return; }
+  $('framesList').innerHTML = frames.map((f) => {
+    const blockers = f.blockers.length
+      ? `Gaps: ${f.blockers.slice(0, 3).join(', ')}${f.blockers.length > 3 ? ` +${f.blockers.length - 3}` : ''}`
+      : 'No missing components';
+    return `<div class="frame-row">
+      <div class="frame-info">
+        <b title="${esc(f.name)}">${esc(f.name)}</b>
+        <div class="frame-blockers">${f.readyKinds}/${f.totalKinds} types ready · ${esc(blockers)}</div>
+      </div>
+      <span class="ready-chip ${readyTier(f.readyPct)}">${f.readyPct}%</span>
+      <button data-act="scan-frame" data-id="${esc(f.id)}">Inspect →</button>
+    </div>`;
+  }).join('');
+}
+
+function renderSelection() {
+  const s = state.selection;
+  const el = $('selection');
+  if (!s || !s.count) { el.innerHTML = '<div class="muted">Select an instance for a one-click Vanilla ⇄ Pragma toggle, or two instances (legacy + Pragma) to teach a mapping.</div>'; return; }
+  const items = s.instances;
+  if (items.length === 2 && !(s.count > 2)) {
+    let [a, b] = items;
+    if (state.pair && state.pair[0] === b.id) [a, b] = [b, a];
+    else if (!state.pair && a.status === 'pragma' && b.status !== 'pragma') [a, b] = [b, a];
+    state.pair = [a.id, b.id];
+    el.innerHTML = `<div class="card">
+      <b>Teach a mapping</b>
+      <div>${esc(a.family)} <span class="muted">${esc(a.variant || '')}</span></div>
+      <div class="arrow">↓ becomes</div>
+      <div>${esc(b.family)} <span class="muted">${esc(b.variant || '')}</span></div>
+      <div class="muted">Set both to matching variants first. Teach more pairs to learn how variants map.</div>
+      <div class="row"><button id="flip">⇅ Flip</button><button class="primary" id="learn">Save mapping</button></div>
+    </div>`;
+    $('flip').onclick = () => { state.pair = [b.id, a.id]; renderSelection(); };
+    $('learn').onclick = () => send({ type: 'learn', sourceId: state.pair[0], targetId: state.pair[1] });
+    return;
+  }
+  state.pair = null;
+  const one = items.length === 1 && s.count === 1 ? items[0] : null;
+  if (one) {
+    const bucket = STATUS_BUCKET[one.status];
+    const canToggle = one.migrated || one.status === 'ready' || one.status === 'review';
+    const c = one.contribution;
+    el.innerHTML = `<div class="card">
+      <div class="title row"><span class="dot" style="background:${color(bucket)}"></span><b>${esc(one.family)}</b><span class="pill" style="background:${color(bucket)}">${esc(one.label)}</span></div>
+      <div class="muted">${esc(one.variant || '')}</div>
+      ${one.target ? `<div><span class="arrow">→</span> ${esc(one.target.name)} <span class="muted">${esc(one.target.block || '')}</span></div>` : ''}
+      ${one.guidance ? `<div class="muted">${esc(one.guidance)}</div>` : ''}
+      ${c ? `<div class="muted">${esc(c.note || c.reason)}${c.next ? '<br>Next: ' + esc(c.next) : ''}</div>` : ''}
+      <div class="row"><button class="primary" id="toggle" ${canToggle ? '' : 'disabled'}>${one.migrated ? 'Revert to original' : 'Swap to Pragma'}</button></div>
+    </div>`;
+    $('toggle').onclick = () => send({ type: 'toggle-selection' });
+    return;
+  }
+  el.innerHTML = `<div class="card"><div>${s.count} layers selected</div><div class="row"><button class="primary" id="toggle">Toggle Vanilla ⇄ Pragma</button><span class="muted">Swaps ready items, or reverts if any were migrated.</span></div></div>`;
+  $('toggle').onclick = () => send({ type: 'toggle-selection' });
+}
+
+function showNotice(text) {
+  const n = $('notice');
+  n.textContent = text;
+  n.style.display = 'block';
+  clearTimeout(showNotice.t);
+  showNotice.t = setTimeout(() => { n.style.display = 'none'; }, 2500);
+}
+
+window.onmessage = (event) => {
+  const msg = event.data.pluginMessage;
+  if (!msg) return;
+  if (msg.type === 'scan-result') {
+    state.scope = msg.scope; state.result = msg.result; state.frames = msg.frames || []; state.empty = msg.empty; state.overlay = msg.overlay;
+    state.mode = msg.typographyMode; state.modeInfo = msg.modeInfo;
+    if (!msg.overlay) state.spotlight = null;
+    renderScope(); renderCoverage(); renderTabs(); renderGroups(); renderFrames();
+  } else if (msg.type === 'spotlight-state') {
+    state.overlay = msg.overlay;
+    state.spotlight = msg.family || null;
+    $('highlight').checked = !!state.overlay;
+    renderGroups();
+  } else if (msg.type === 'selection') {
+    state.selection = msg; renderSelection();
+  } else if (msg.type === 'notice') {
+    showNotice(msg.text);
+  } else if (msg.type === 'export') {
+    $('export').style.display = 'block';
+    $('exportTitle').textContent = msg.title;
+    $('exportText').value = msg.text;
+    $('export').scrollIntoView({ behavior: 'smooth' });
+  }
+};
+
+document.addEventListener('click', (event) => {
+  const el = event.target.closest('button');
+  if (!el) return;
+  if (el.dataset.scope) { state.scope = el.dataset.scope; renderScope(); send({ type: 'scan', scope: state.scope }); return; }
+  if (el.dataset.tab) { state.tab = el.dataset.tab; renderTabs(); return; }
+  if (el.dataset.mode) { state.mode = el.dataset.mode; renderCoverage(); send({ type: 'set-mode', mode: state.mode }); return; }
+  if (el.dataset.bucket) { state.filter = state.filter === el.dataset.bucket ? null : el.dataset.bucket; state.tab = 'groups'; renderCoverage(); renderTabs(); renderGroups(); return; }
+  const act = el.dataset.act;
+  if (!act) return;
+  if (act === 'spotlight') send({ type: 'spotlight', ids: JSON.parse(el.dataset.ids), family: el.dataset.family });
+  if (act === 'scan-frame') { state.tab = 'groups'; send({ type: 'scan-frame', id: el.dataset.id }); return; }
+  if (act === 'select') send({ type: 'select', ids: JSON.parse(el.dataset.ids) });
+  if (act === 'apply-mode') send({ type: 'apply-mode' });
+  if (act === 'swap') send({ type: 'swap-ids', ids: JSON.parse(el.dataset.ids) });
+  if (act === 'revert') send({ type: 'revert-ids', ids: JSON.parse(el.dataset.ids) });
+  if (act === 'status') send({ type: 'set-status', mappingId: el.dataset.id, status: el.dataset.status });
+  if (act === 'classify') send({ type: 'classify-library', key: el.dataset.key, family: el.dataset.family, kind: el.dataset.kind });
+  if (act === 'suggest') send({ type: 'map-suggestion', key: el.dataset.key, family: el.dataset.family, componentType: el.dataset.type, target: JSON.parse(el.dataset.target) });
+  if (act === 'contribute') {
+    const actions = el.closest('.actions');
+    actions.innerHTML = `<input id="note" placeholder="What is missing from Pragma?" style="flex:1;min-width:160px;font:inherit;padding:3px 6px;border:1px solid var(--border);border-radius:6px;background:var(--bg);color:var(--text)">
+      <button data-act="contribute-save" data-id="${esc(el.dataset.id)}">Save</button><button data-act="rerender">Cancel</button>`;
+    actions.querySelector('input').focus();
+  }
+  if (act === 'contribute-save') {
+    const note = el.closest('.actions').querySelector('input').value.trim();
+    send({ type: 'set-status', mappingId: el.dataset.id, status: 'contribution', note });
+  }
+  if (act === 'rerender') renderGroups();
+});
+
+$('rescan').onclick = () => send({ type: 'scan', scope: state.scope });
+$('groupSearch').oninput = (e) => { state.query = e.target.value; renderGroups(); };
+$('swapAll').onclick = () => send({ type: 'swap-all', includeReview: $('includeReview').checked });
+$('includeReview').onchange = renderCoverage;
+$('revertAll').onclick = () => send({ type: 'revert-all' });
+$('highlight').onchange = (e) => send({ type: 'highlight', on: e.target.checked });
+$('report').onclick = () => send({ type: 'report' });
+$('exportScan').onclick = () => send({ type: 'export-scan' });
+$('exportMapping').onclick = () => send({ type: 'export-mapping' });
+$('reset').onclick = (e) => {
+  if (e.target.dataset.armed) { send({ type: 'reset-overrides' }); delete e.target.dataset.armed; e.target.textContent = 'Reset overrides'; return; }
+  e.target.dataset.armed = '1';
+  e.target.textContent = 'Click again to clear';
+  setTimeout(() => { delete e.target.dataset.armed; e.target.textContent = 'Reset overrides'; }, 3000);
+};
+$('closeExport').onclick = () => { $('export').style.display = 'none'; };
+$('copy').onclick = () => {
+  const area = $('exportText');
+  area.select();
+  const ok = document.execCommand('copy');
+  showNotice(ok ? 'Copied' : 'Select the text and copy manually');
+};
+renderScope();
+</script>
+</body>
+</html>

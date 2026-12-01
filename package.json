@@ -1,0 +1,14 @@
+{
+  "name": "pragma-figma-audit-overlay",
+  "private": true,
+  "description": "Pragma migration tooling for Figma: audit skill, migrate skill, and the Pragma Migrate plugin.",
+  "license": "MIT",
+  "scripts": {
+    "build": "node scripts/build-plugin.cjs",
+    "test": "node --test test/engine.test.cjs test/plugin.test.cjs",
+    "check": "node scripts/check-skill.cjs && node scripts/check-mapping.cjs && node scripts/build-plugin.cjs --check"
+  },
+  "devDependencies": {
+    "esbuild": "^0.28.2"
+  }
+}

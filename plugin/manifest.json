@@ -1,0 +1,18 @@
+{
+  "name": "Pragma Migrate",
+  "id": "pragma-migrate-local",
+  "api": "1.0.0",
+  "main": "dist/code.js",
+  "ui": "dist/ui.html",
+  "editorType": ["figma"],
+  "documentAccess": "dynamic-page",
+  "networkAccess": { "allowedDomains": ["none"] },
+  "menu": [
+    { "name": "Coverage dashboard", "command": "open" },
+    { "name": "Toggle selection Vanilla ⇄ Pragma", "command": "toggle" },
+    { "separator": true },
+    { "name": "Swap selection to Pragma", "command": "swap" },
+    { "name": "Revert selection to Vanilla", "command": "revert" },
+    { "name": "Toggle coverage highlight", "command": "highlight" }
+  ]
+}

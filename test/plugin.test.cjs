@@ -1,0 +1,185 @@
+// Smoke-tests the built plugin (plugin/dist/code.js) against a mock Figma host:
+// dashboard messages and headless menu commands must run without errors.
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
+const fx = require('./fixtures.cjs');
+
+const code = fs.readFileSync(path.join(__dirname, '../plugin/dist/code.js'), 'utf8');
+const settle = async () => { for (let i = 0; i < 50; i++) await new Promise((resolve) => setImmediate(resolve)); };
+
+function findNode(node, id) {
+  if (node.id === id) return node;
+  for (const child of node.children || []) {
+    const found = findNode(child, id);
+    if (found) return found;
+  }
+  return null;
+}
+
+function host({ command, children, selection = [] }) {
+  const page = { type: 'PAGE', id: 'p1', name: 'Page 1', children: [], selection };
+  page.appendChild = (node) => { page.children = page.children.filter((n) => n !== node).concat(node); node.parent = page; };
+  children.forEach((child) => page.appendChild(child));
+  const rootData = {};
+  const out = { posted: [], notices: [], closed: null, page, rootData };
+  const shell = (type) => {
+    const data = {};
+    const node = {
+      type, id: `n${Math.random()}`, name: '', children: [], visible: true,
+      getSharedPluginData: (ns, key) => data[`${ns}:${key}`] || '',
+      setSharedPluginData: (ns, key, value) => { data[`${ns}:${key}`] = value; },
+      resize(width, height) { node.width = width; node.height = height; },
+      appendChild(child) { node.children.push(child); child.parent = node; },
+      remove() { page.children = page.children.filter((n) => n !== node); },
+    };
+    return node;
+  };
+  out.figma = Object.assign({}, fx.figma, {
+    command,
+    root: {
+      name: 'Test file',
+      getSharedPluginData: (ns, key) => rootData[`${ns}:${key}`] || '',
+      setSharedPluginData: (ns, key, value) => { rootData[`${ns}:${key}`] = value; },
+    },
+    currentPage: page,
+    showUI() {},
+    ui: { postMessage: (message) => out.posted.push(message), resize() {} },
+    on() {},
+    notify: (text) => out.notices.push(text),
+    closePlugin: (text) => { out.closed = text; },
+    viewport: { scrollAndZoomIntoView() {} },
+    util: { solidPaint: (color) => ({ type: 'SOLID', color }) },
+    getNodeByIdAsync: async (id) => findNode(page, id),
+    createFrame: () => shell('FRAME'),
+    createRectangle: () => shell('RECTANGLE'),
+  });
+  out.send = async (message) => { out.figma.ui.onmessage(message); await settle(); };
+  out.last = (type) => out.posted.filter((m) => m.type === type).pop();
+  vm.runInNewContext(code, { figma: out.figma, __html__: '<html></html>', console, setImmediate });
+  return out;
+}
+
+test('dashboard scans, swaps, highlights, reports, teaches and reverts', async () => {
+  const button = fx.makeInstance(fx.vanillaButton, { variant: { Type: 'Primary', State: 'Default', Size: 'Default' }, props: { 'Text#77:10': 'Add model' } });
+  const legacy = fx.makeInstance(fx.legacyUnmapped);
+  const tag = fx.makeInstance(fx.pragmaTag);
+  const screen = fx.frame('Screen', [button, legacy, fx.makeInstance(fx.vanillaRule)]);
+  const plugin = host({ command: 'open', children: [screen, tag] });
+  await settle();
+
+  assert.equal(plugin.last('scan-result').result.totals.buckets.swap, 1);
+
+  await plugin.send({ type: 'swap-all' });
+  assert.match(plugin.notices.pop(), /^1 changed/);
+  assert.equal(button.children[0].characters, 'Add model');
+  assert.equal(plugin.last('scan-result').result.totals.buckets.done, 2);
+
+  await plugin.send({ type: 'highlight', on: true });
+  assert.equal(plugin.page.children.filter((n) => n.name === 'Pragma coverage - Toggle visibility').length, 1);
+  await plugin.send({ type: 'scan', scope: 'page' });
+  assert.equal(plugin.last('scan-result').result.totals.all, 4, 'overlay layer is not scanned');
+
+  await plugin.send({ type: 'report' });
+  assert.match(plugin.last('export').text, /\| Rule \| 1 \| Needs contribution/);
+
+  await plugin.send({ type: 'learn', sourceId: legacy.id, targetId: tag.id });
+  const reviewGroup = plugin.last('scan-result').result.groups.find((g) => g.family === 'Old thing');
+  assert.equal(reviewGroup.status, 'review');
+  await plugin.send({ type: 'set-status', mappingId: reviewGroup.mappingId, status: 'ready' });
+  assert.equal(plugin.last('scan-result').result.groups.find((g) => g.family === 'Old thing').status, 'ready');
+  await plugin.send({ type: 'export-mapping' });
+  assert.match(plugin.last('export').text, /"old-thing"/);
+
+  await plugin.send({ type: 'revert-all' });
+  assert.equal(button._main.parent, fx.vanillaButton);
+  assert.equal(plugin.notices.filter((n) => n.startsWith('Error')).length, 0);
+});
+
+test('headless toggle swaps the selection, then reverts it', async () => {
+  const button = fx.makeInstance(fx.vanillaButton, { props: { 'Text#77:10': 'Cancel' } });
+  const screen = fx.frame('Screen', [button]);
+  let plugin = host({ command: 'toggle', children: [screen], selection: [button] });
+  await settle();
+  assert.equal(plugin.closed, '1 changed, text sizes: apps');
+  assert.equal(button._main.parent.name, 'Button');
+  assert.notEqual(button._main.parent, fx.vanillaButton);
+
+  plugin = host({ command: 'toggle', children: [screen], selection: [button] });
+  await settle();
+  assert.equal(plugin.closed, '1 changed');
+  assert.equal(button._main.parent, fx.vanillaButton);
+  assert.equal(button.children[0].characters, 'Cancel');
+});
+
+test('dashboard maps a same-name suggestion and switches text sizes', async () => {
+  const search = fx.makeInstance(fx.unknownSearch);
+  const body = fx.makeText(fx.vanillaParagraph, 'Body copy');
+  const screen = fx.frame('Screen', [search, body]);
+  const plugin = host({ command: 'open', children: [screen] });
+  await settle();
+  const group = plugin.last('scan-result').result.groups.find((g) => g.family === 'Search');
+  assert.equal(group.status, 'unknown');
+  assert.equal(group.suggestion.name, 'Search');
+  assert.equal(plugin.last('scan-result').typographyMode, 'apps');
+
+  await plugin.send({ type: 'map-suggestion', key: group.componentKey, family: group.family, componentType: group.componentType, target: group.suggestion });
+  const mapped = plugin.last('scan-result').result.groups.find((g) => g.family === 'Search');
+  assert.equal(mapped.status, 'review');
+  assert.equal(mapped.mappingId, 'search', 'no clash with the bundled search-box id');
+
+  await plugin.send({ type: 'swap-all' });
+  assert.equal(screen.explicitVariableModes[fx.typographyCollection.id], '1:3');
+  await plugin.send({ type: 'set-mode', mode: 'sites' });
+  assert.equal(screen.explicitVariableModes[fx.typographyCollection.id], '1:2');
+  assert.equal(plugin.last('scan-result').typographyMode, 'sites');
+  assert.equal(plugin.notices.filter((n) => n.startsWith('Error')).length, 0);
+});
+
+test('Apply sets the text size mode on frames that already hold Pragma content', async () => {
+  const screen = fx.frame('Screen', [fx.makeText(fx.pragmaHeading3, 'Compute')]);
+  const plugin = host({ command: 'open', children: [screen] });
+  await settle();
+  assert.deepEqual(JSON.parse(JSON.stringify(plugin.last('scan-result').modeInfo)), { contexts: 1, matching: 0, mode: 'apps' });
+  await plugin.send({ type: 'apply-mode' });
+  assert.equal(screen.explicitVariableModes[fx.typographyCollection.id], '1:3');
+  assert.deepEqual(JSON.parse(JSON.stringify(plugin.last('scan-result').modeInfo)), { contexts: 1, matching: 1, mode: 'apps' });
+});
+
+test('spotlight highlights only the targeted component group on canvas', async () => {
+  const button = fx.makeInstance(fx.vanillaButton);
+  const rule = fx.makeInstance(fx.vanillaRule);
+  const screen = fx.frame('Screen', [button, rule]);
+  const plugin = host({ command: 'open', children: [screen] });
+  await settle();
+
+  await plugin.send({ type: 'spotlight', ids: [rule.id], family: 'Rule' });
+  const overlay = plugin.page.children.find((n) => n.name === 'Pragma coverage - Toggle visibility');
+  assert.ok(overlay, 'overlay created');
+  assert.equal(overlay.children.length, 1, 'only spotlighted node gets a box');
+  assert.equal(plugin.page.selection.length, 1);
+  assert.equal(plugin.page.selection[0].id, rule.id);
+  assert.equal(plugin.last('spotlight-state').family, 'Rule');
+});
+
+test('multi-frame scan ranks frames by distinct-kind readiness and scan-frame scopes to one frame', async () => {
+  const easyFrame = fx.frame('Easy screen', [fx.makeInstance(fx.vanillaButton)]);
+  const blockedFrame = fx.frame('Blocked screen', [fx.makeInstance(fx.vanillaButton), fx.makeInstance(fx.vanillaRule)]);
+  const plugin = host({ command: 'open', children: [blockedFrame, easyFrame] });
+  await settle();
+
+  const frames = plugin.last('scan-result').frames;
+  assert.equal(frames.length, 2);
+  assert.equal(frames[0].name, 'Easy screen');
+  assert.equal(frames[0].readyPct, 100);
+  assert.equal(frames[1].name, 'Blocked screen');
+  assert.equal(frames[1].readyPct, 50);
+  assert.deepEqual(JSON.parse(JSON.stringify(frames[1].blockers)), ['Rule']);
+
+  await plugin.send({ type: 'scan-frame', id: blockedFrame.id });
+  assert.equal(plugin.last('scan-result').scope, 'selection');
+  assert.equal(plugin.last('scan-result').result.totals.all, 2);
+});
+

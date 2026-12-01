@@ -25,6 +25,11 @@ a linked Pragma component, typography, and implementation inventory.
 
 ## Mapping contract
 
+- Seed the ledger from the shared engine: run the `pragma-migrate` coverage scan
+   (`node scripts/agent-script.cjs scan --nodes <id> --items`) and reuse its
+   groups, statuses and contribution reasons. Resolve its `unknown`, `unmapped`
+   and `local` groups with that skill's triage steps; record new decisions in
+   `mapping/vanilla-to-pragma.json` so the plugin and later audits agree.
 - Maintain a mapping ledger with stable mapping ID, source node IDs, visible
    bounds/state, target block/tier, library/component key, specimen node ID,
    inventory entry ID, and resolution status (linked, proposed, unresolved).
@@ -53,7 +58,9 @@ a linked Pragma component, typography, and implementation inventory.
    height, target style/token, resolved size/weight/line height, and evidence.
    Use 14px body as the requested application baseline, subject to verified role
    and component styles; a primitive token's existence is not a semantic mapping.
-   Record conflicts instead of silently changing a library's typography.
+   Record conflicts instead of silently changing a library's typography. The
+   mapping's `typography` section and the `semantic-typography` apps mode supply
+   the verified targets; take resolved sizes from that mode, not the sites default.
 
 ## Annotation layout
 
@@ -139,7 +146,8 @@ repository setup guidance.
 
 1. Reuse preflight metadata and screenshots unless the source changed. Fetch
    only missing evidence. Inventory visible regions,
-   typography, geometry, components, assets, and overlapping layers.
+   typography, geometry, components, assets, and overlapping layers. The engine
+   scan supplies the component inventory; inspect only what it cannot classify.
 2. Resolve each component through `block_lookup` first. Record its canonical
    block name, usage guidance, and relevant anatomy/modifiers. Use this to make
    the mapping decision, but do not expose or invent component documentation

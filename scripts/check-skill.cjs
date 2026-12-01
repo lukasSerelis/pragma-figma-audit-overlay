@@ -22,4 +22,17 @@ if (process.argv[2]) {
   assert.equal(fs.readFileSync(path.resolve(process.argv[2]), 'utf8'), skill,
     'Workspace mirror differs from canonical skill');
 }
+
+const migratePath = path.resolve(__dirname, '../.github/skills/pragma-migrate/SKILL.md');
+const migrate = fs.readFileSync(migratePath, 'utf8');
+assert.match(migrate, /^---\r?\nname: pragma-migrate\r?\n/);
+assert.match(migrate, /^description: "[^\r\n]+"$/m);
+assert.ok(migrate.split(/\r?\n/).length < 500, 'pragma-migrate skill must stay below 500 lines');
+for (const requirement of [
+  'scripts/agent-script.cjs', 'block_lookup', 'modifier_lookup', 'search_design_system',
+  'figma-missing', 'block-missing', '--fingerprint', 'Never substitute a Vanilla',
+  'npm run check', 'semantic-typography', 'token_lookup', 'add-catalog.cjs',
+]) {
+  assert.ok(migrate.includes(requirement), `pragma-migrate missing requirement: ${requirement}`);
+}
 console.log('Skill contract checks passed' + (process.argv[2] ? '; mirror matches' : ''));
