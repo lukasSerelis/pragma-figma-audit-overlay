@@ -83,9 +83,12 @@
 </header>
 
 <section id="coverage">
-  <div class="big"><strong id="after">–</strong><span id="kindsChip"></span><span class="muted">after swaps</span></div>
+  <div class="big"><strong id="after">–</strong><span id="kindsChip"></span><span class="muted" id="bigLabel">in Pragma</span></div>
   <div class="muted" id="now">Scanning…</div>
   <div class="bar" id="bar"></div>
+  <div class="row" style="margin:4px 0 6px">
+    <label class="check" title="Off by default: only components already in Pragma count toward total compliance"><input type="checkbox" id="includeSwappable"> Count swappable in compliance</label>
+  </div>
   <div class="kpi-row" id="kpis"></div>
   <div class="legend" id="legend"></div>
   <div class="muted" id="kinds" style="margin-top:6px"></div>
@@ -142,7 +145,7 @@ const BUCKETS = [
   ['contribute', 'Needs contribution'], ['triage', 'Needs triage'],
 ];
 const STATUS_BUCKET = { pragma: 'done', ready: 'swap', review: 'review', contribution: 'contribute', unmapped: 'triage', unknown: 'triage', local: 'triage', detached: 'triage', unstyled: 'triage' };
-let state = { scope: 'page', result: null, frames: [], filter: null, query: '', tab: 'groups', spotlight: null, selection: null, pair: null };
+let state = { scope: 'page', result: null, frames: [], filter: null, query: '', tab: 'groups', spotlight: null, includeSwappable: false, selection: null, pair: null };
 
 const $ = (id) => document.getElementById(id);
 const send = (msg) => parent.postMessage({ pluginMessage: msg }, '*');
@@ -168,25 +171,38 @@ function renderCoverage() {
   const r = state.result;
   if (!r) return;
   const t = r.totals;
+  const incSwap = !!state.includeSwappable;
   const totalKinds = r.groups.length;
-  const readyKinds = r.groups.filter((g) => g.bucket === 'done' || g.bucket === 'swap').length;
+  const doneKinds = r.groups.filter((g) => g.bucket === 'done').length;
+  const swapKinds = r.groups.filter((g) => g.bucket === 'swap').length;
+  const readyKinds = doneKinds + swapKinds;
   const reviewKinds = r.groups.filter((g) => g.bucket === 'review').length;
   const gapKinds = r.groups.filter((g) => g.bucket === 'contribute' || g.bucket === 'triage').length;
-  const kindsPct = totalKinds ? Math.round((readyKinds / totalKinds) * 100) : 0;
+  const compliantKinds = incSwap ? readyKinds : doneKinds;
+  const kindsPct = totalKinds ? Math.round((compliantKinds / totalKinds) * 100) : 0;
+  const mainPct = incSwap ? t.percent.pragmaAfterSwap : t.percent.pragmaNow;
 
-  $('after').textContent = t.all ? `${t.percent.pragmaAfterSwap}%` : '–';
+  $('after').textContent = t.all ? `${mainPct}%` : '–';
+  $('bigLabel').textContent = incSwap ? 'after swaps' : 'in Pragma';
   $('kindsChip').innerHTML = totalKinds
-    ? `<span class="ready-chip ${readyTier(kindsPct)}" title="Distinct component & text style types ready in Pragma">${readyKinds}/${totalKinds} types (${kindsPct}%)</span>`
+    ? `<span class="ready-chip ${readyTier(kindsPct)}" title="${incSwap ? 'Distinct types already in Pragma or ready to swap' : 'Distinct component &amp; text style types already in Pragma'}">${compliantKinds}/${totalKinds} types (${kindsPct}%)</span>`
     : '';
   $('now').textContent = t.all
-    ? `${t.percent.pragmaNow}% Pragma now · ${t.all} instance${t.all === 1 ? '' : 's'} across ${totalKinds} type${totalKinds === 1 ? '' : 's'} in ${state.scope}`
+    ? `${incSwap ? `${t.percent.pragmaNow}% Pragma now` : `${t.percent.pragmaAfterSwap}% after swaps`} · ${t.all} instance${t.all === 1 ? '' : 's'} across ${totalKinds} type${totalKinds === 1 ? '' : 's'} in ${state.scope}`
     : (state.empty ? `Nothing selected — choose layers or switch to Page.` : 'No component instances found.');
   $('bar').innerHTML = BUCKETS.map(([b]) => t.buckets[b] ? `<span title="${b}" style="width:${(t.buckets[b] / t.all) * 100}%;background:${color(b)}"></span>` : '').join('');
-  $('kpis').innerHTML = [
-    ['ready-all', 'k-ready', `${readyKinds} types`, 'Ready / Pragma'],
-    ['review', 'k-review', `${reviewKinds} types`, 'Needs review'],
-    ['gaps-all', 'k-gaps', `${gapKinds} types`, 'Contribute / triage'],
-  ].map(([f, cls, num, lbl]) =>
+  $('includeSwappable').checked = incSwap;
+  $('kpis').innerHTML = (incSwap
+    ? [
+        ['ready-all', 'k-ready', `${readyKinds} types`, 'Pragma + swappable'],
+        ['review', 'k-review', `${reviewKinds} types`, 'Needs review'],
+        ['gaps-all', 'k-gaps', `${gapKinds} types`, 'Contribute / triage'],
+      ]
+    : [
+        ['done', 'k-ready', `${doneKinds} types`, 'Already Pragma'],
+        ['swap-review', 'k-review', `${swapKinds + reviewKinds} types`, 'Swappable / review'],
+        ['gaps-all', 'k-gaps', `${gapKinds} types`, 'Contribute / triage'],
+      ]).map(([f, cls, num, lbl]) =>
     `<button type="button" class="kpi-btn ${cls}${state.filter === f ? ' on' : ''}" data-bucket="${f}"><b>${num}</b><span>${lbl}</span></button>`).join('');
   $('legend').innerHTML = BUCKETS.map(([b, label]) =>
     `<button data-bucket="${b}" class="${state.filter === b ? 'on' : ''}"><span class="dot" style="background:${color(b)}"></span>${label}: ${t.buckets[b]}</button>`).join('');
@@ -195,7 +211,9 @@ function renderCoverage() {
   $('swapAll').disabled = !ready;
   $('highlight').checked = !!state.overlay;
   const k = t.byKind || {};
-  const line = (label, x) => x && x.all ? `${label}: ${x.percent.pragmaNow}% → ${x.percent.pragmaAfterSwap}% (${x.all})` : null;
+  const line = (label, x) => x && x.all
+    ? `${label}: ${x.percent.pragmaNow}%${incSwap ? ` → ${x.percent.pragmaAfterSwap}%` : ''} (${x.all})`
+    : null;
   $('kinds').textContent = [line('Components', k.component), line('Typography', k.text)].filter(Boolean).join(' · ');
   document.querySelectorAll('#mode button').forEach((b) => b.classList.toggle('on', b.dataset.mode === state.mode));
   const info = state.modeInfo || { contexts: 0, matching: 0 };
@@ -234,6 +252,7 @@ function groupActions(g) {
 function matchesFilter(g, f) {
   if (!f) return true;
   if (f === 'ready-all') return g.bucket === 'done' || g.bucket === 'swap';
+  if (f === 'swap-review') return g.bucket === 'swap' || g.bucket === 'review';
   if (f === 'gaps-all') return g.bucket === 'contribute' || g.bucket === 'triage';
   return g.bucket === f;
 }
@@ -266,18 +285,26 @@ function renderGroups() {
 }
 
 function renderFrames() {
-  const frames = state.frames || [];
-  if (!frames.length) { $('framesList').innerHTML = '<div class="muted">Switch to Page scope with 2+ frames to compare migration effort per screen.</div>'; return; }
+  const frames = (state.frames || []).slice();
+  if (!frames.length) { $('framesList').innerHTML = '<div class="muted">Switch to Page scope with 2+ frames to compare compliance per screen.</div>'; return; }
+  const incSwap = !!state.includeSwappable;
+  frames.sort((a, b) => {
+    const ap = incSwap ? a.readyPct : a.donePct;
+    const bp = incSwap ? b.readyPct : b.donePct;
+    return bp - ap || a.blockers.length - b.blockers.length || a.name.localeCompare(b.name);
+  });
   $('framesList').innerHTML = frames.map((f) => {
+    const pct = incSwap ? f.readyPct : f.donePct;
+    const matched = incSwap ? f.readyKinds : f.doneKinds;
     const blockers = f.blockers.length
       ? `Gaps: ${f.blockers.slice(0, 3).join(', ')}${f.blockers.length > 3 ? ` +${f.blockers.length - 3}` : ''}`
       : 'No missing components';
     return `<div class="frame-row">
       <div class="frame-info">
         <b title="${esc(f.name)}">${esc(f.name)}</b>
-        <div class="frame-blockers">${f.readyKinds}/${f.totalKinds} types ready · ${esc(blockers)}</div>
+        <div class="frame-blockers">${matched}/${f.totalKinds} types ${incSwap ? 'after swaps' : 'in Pragma'} · ${esc(blockers)}</div>
       </div>
-      <span class="ready-chip ${readyTier(f.readyPct)}">${f.readyPct}%</span>
+      <span class="ready-chip ${readyTier(pct)}">${pct}%</span>
       <button data-act="scan-frame" data-id="${esc(f.id)}">Inspect →</button>
     </div>`;
   }).join('');
@@ -395,6 +422,13 @@ $('rescan').onclick = () => send({ type: 'scan', scope: state.scope });
 $('groupSearch').oninput = (e) => { state.query = e.target.value; renderGroups(); };
 $('swapAll').onclick = () => send({ type: 'swap-all', includeReview: $('includeReview').checked });
 $('includeReview').onchange = renderCoverage;
+$('includeSwappable').onchange = (e) => {
+  state.includeSwappable = !!e.target.checked;
+  if (state.filter === 'done' || state.filter === 'ready-all' || state.filter === 'swap-review' || state.filter === 'review') state.filter = null;
+  renderCoverage();
+  renderGroups();
+  renderFrames();
+};
 $('revertAll').onclick = () => send({ type: 'revert-all' });
 $('highlight').onchange = (e) => send({ type: 'highlight', on: e.target.checked });
 $('report').onclick = () => send({ type: 'report' });

@@ -164,21 +164,25 @@ test('spotlight highlights only the targeted component group on canvas', async (
   assert.equal(plugin.last('spotlight-state').family, 'Rule');
 });
 
-test('multi-frame scan ranks frames by distinct-kind readiness and scan-frame scopes to one frame', async () => {
-  const easyFrame = fx.frame('Easy screen', [fx.makeInstance(fx.vanillaButton)]);
-  const blockedFrame = fx.frame('Blocked screen', [fx.makeInstance(fx.vanillaButton), fx.makeInstance(fx.vanillaRule)]);
-  const plugin = host({ command: 'open', children: [blockedFrame, easyFrame] });
+test('multi-frame scan separates strict Pragma compliance (donePct) from post-swap projection (readyPct)', async () => {
+  const pragmaTagInst = fx.makeInstance(fx.pragmaTag);
+  const swapOnlyFrame = fx.frame('Swap only screen', [fx.makeInstance(fx.vanillaButton)]);
+  const pragmaFrame = fx.frame('Already Pragma screen', [pragmaTagInst, fx.makeInstance(fx.vanillaRule)]);
+  const plugin = host({ command: 'open', children: [swapOnlyFrame, pragmaFrame] });
   await settle();
 
   const frames = plugin.last('scan-result').frames;
   assert.equal(frames.length, 2);
-  assert.equal(frames[0].name, 'Easy screen');
-  assert.equal(frames[0].readyPct, 100);
-  assert.equal(frames[1].name, 'Blocked screen');
-  assert.equal(frames[1].readyPct, 50);
-  assert.deepEqual(JSON.parse(JSON.stringify(frames[1].blockers)), ['Rule']);
+  // Strict compliance ranks Already Pragma (50% done) above Swap only (0% done, 100% after swaps)
+  assert.equal(frames[0].name, 'Already Pragma screen');
+  assert.equal(frames[0].donePct, 50);
+  assert.equal(frames[0].readyPct, 50);
+  assert.deepEqual(JSON.parse(JSON.stringify(frames[0].blockers)), ['Rule']);
+  assert.equal(frames[1].name, 'Swap only screen');
+  assert.equal(frames[1].donePct, 0);
+  assert.equal(frames[1].readyPct, 100);
 
-  await plugin.send({ type: 'scan-frame', id: blockedFrame.id });
+  await plugin.send({ type: 'scan-frame', id: pragmaFrame.id });
   assert.equal(plugin.last('scan-result').scope, 'selection');
   assert.equal(plugin.last('scan-result').result.totals.all, 2);
 });

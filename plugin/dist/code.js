@@ -1396,6 +1396,7 @@ async function summarizeFrames(result, roots) {
       id: roots[r].id,
       name: roots[r].name || 'Untitled frame',
       kinds: {},
+      doneKinds: {},
       readyKinds: {},
       blockers: {},
       totalInstances: 0,
@@ -1415,7 +1416,10 @@ async function summarizeFrames(result, roots) {
     var kindKey = item.kind + ':' + item.family;
     owner.kinds[kindKey] = true;
     owner.totalInstances += 1;
-    if (bucket === 'done' || bucket === 'swap') {
+    if (bucket === 'done') {
+      owner.doneKinds[kindKey] = true;
+      owner.readyKinds[kindKey] = true;
+    } else if (bucket === 'swap') {
       owner.readyKinds[kindKey] = true;
     } else if (bucket === 'contribute' || bucket === 'triage') {
       owner.blockers[item.family] = true;
@@ -1426,11 +1430,14 @@ async function summarizeFrames(result, roots) {
     var f = rootById[roots[j].id];
     var totalKinds = Object.keys(f.kinds).length;
     if (!totalKinds) continue;
+    var doneKinds = Object.keys(f.doneKinds).length;
     var readyKinds = Object.keys(f.readyKinds).length;
     frames.push({
       id: f.id,
       name: f.name,
       totalKinds: totalKinds,
+      doneKinds: doneKinds,
+      donePct: Math.round((doneKinds / totalKinds) * 100),
       readyKinds: readyKinds,
       readyPct: Math.round((readyKinds / totalKinds) * 100),
       totalInstances: f.totalInstances,
@@ -1438,7 +1445,7 @@ async function summarizeFrames(result, roots) {
     });
   }
   frames.sort(function (a, b) {
-    return b.readyPct - a.readyPct || a.blockers.length - b.blockers.length || a.name.localeCompare(b.name);
+    return b.donePct - a.donePct || b.readyPct - a.readyPct || a.blockers.length - b.blockers.length || a.name.localeCompare(b.name);
   });
   return frames;
 }
