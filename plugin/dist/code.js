@@ -133,19 +133,24 @@ var PragmaMigrate = (function () {
   }
 
   // Pragma components by normalised name, used to suggest a same-name target
-  // for unmapped legacy components. Global components win over app tiers, and
-  // asset libraries handled by name rules (icons, logos) come last.
+  // for unmapped legacy components. Priority: global UI blocks > shared apps
+  // UI blocks > product-tier libraries > asset libraries (icons, logos).
   function pragmaNameIndex(catalog, libraries, nameRules) {
     var assetLibraries = {};
     nameRules.forEach(function (rule) { assetLibraries[rule.targetLibrary] = true; });
-    var rank = function (candidate) { return (candidate.global ? 2 : 0) + (assetLibraries[candidate.library] ? 0 : 1); };
+    var rank = function (candidate) {
+      if (assetLibraries[candidate.library]) return 0;
+      if (candidate.tier === 'global') return 3;
+      if (candidate.tier === 'apps') return 2;
+      return 1;
+    };
     var out = {};
     Object.keys(catalog).forEach(function (key) {
       var info = catalog[key];
       var lib = libraries[info.library];
       if (!lib || lib.kind !== 'pragma' || !info.name) return;
       var name = nameKey(info.name);
-      var candidate = { key: key, name: info.name, type: info.type, library: info.library, global: lib.tier === 'global' };
+      var candidate = { key: key, name: info.name, type: info.type, library: info.library, tier: lib.tier || null, global: lib.tier === 'global' };
       if (!out[name] || rank(candidate) > rank(out[name])) out[name] = candidate;
     });
     return out;
@@ -189,23 +194,29 @@ var PragmaMigrate = (function () {
         [src.key].concat(src.aliases || []).forEach(function (k) { if (k) protectedKeys[k] = true; });
       }
     });
+    var mergedLibs = Object.assign({}, baseLibs, overlay.libraries);
     var safeOverlayComps = {};
     Object.keys(overlay.components || {}).forEach(function (key) {
       var ov = overlay.components[key];
-      if (ov && ov.library === 'learned-pragma' && protectedKeys[key]) return;
+      if (!ov || !mergedLibs[ov.library]) return;
+      if (ov.library === 'learned-pragma' && protectedKeys[key]) return;
       safeOverlayComps[key] = ov;
     });
     var safeOverlayMappings = (overlay.mappings || []).filter(function (entry) {
       var srcKey = entry && entry.source && entry.source.key;
       var targets = (entry && entry.targets) || [];
       if (srcKey && targets.length && targets.every(function (t) { return t && t.key === srcKey; })) return false;
+      if (targets.length && targets.some(function (t) {
+        var lib = t && mergedLibs[t.library];
+        return !lib || lib.kind !== 'pragma';
+      })) return false;
       return true;
     });
     var baseTypography = base.typography || {};
     var overlayTypography = overlay.typography || {};
     return {
       version: base.version,
-      libraries: Object.assign({}, baseLibs, overlay.libraries),
+      libraries: mergedLibs,
       nameRules: overlay.nameRules || base.nameRules,
       components: Object.assign({}, baseComps, safeOverlayComps),
       mappings: mergeById(base.mappings, safeOverlayMappings),

@@ -266,5 +266,33 @@ test('clicking a new frame auto-refreshes the scan, while programmatic Select do
   assert.equal(plugin.last('scan-result').result.totals.percent.pragmaNow, 100);
 });
 
+test('stale file overrides targeting removed libraries (e.g. anbox-pragma) are ignored and pragma-apps wins suggestions', async () => {
+  const sideNavDef = fx.makeComponent({ name: 'Side navigation', key: '4db75356ad05b269f0980eeeb3d7a4e1e50c323d', remote: true });
+  const sidePanelDef = fx.makeComponent({ name: 'Side panel', key: '1111111111111111111111111111111111111111', remote: true });
+  const screen = fx.frame('Screen', [fx.makeInstance(sideNavDef), fx.makeInstance(sidePanelDef)]);
+  const plugin = host({ command: 'open', children: [screen] });
+  await settle();
+
+  plugin.figma.root.setSharedPluginData('pragma_migrate', 'mapping', JSON.stringify({
+    libraries: { 'learned-legacy': { name: 'Taught in Figma', kind: 'legacy' } },
+    components: {},
+    mappings: [{
+      id: 'side-navigation',
+      source: { key: sideNavDef.key, type: 'component', name: 'Side navigation', library: 'learned-legacy' },
+      status: 'review',
+      targets: [{ key: 'cce31fba65ce991bdad532935aa6b901d37ac80c', type: 'set', name: 'Side navigation', library: 'anbox-pragma' }],
+    }],
+  }));
+
+  await plugin.send({ type: 'scan', scope: 'page' });
+  const groups = plugin.last('scan-result').result.groups;
+  const navGroup = groups.find((g) => g.family === 'Side navigation');
+  assert.equal(navGroup.status, 'unknown', 'stale anbox-pragma mapping dropped');
+  assert.equal(navGroup.suggestion.library, 'pragma-apps', 'suggests pragma-apps Side navigation');
+  const panelGroup = groups.find((g) => g.family === 'Side panel');
+  assert.equal(panelGroup.suggestion.library, 'pragma-apps', 'suggests pragma-apps Side panel over pragma-assets icon');
+});
+
+
 
 
